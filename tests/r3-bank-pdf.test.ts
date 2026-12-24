@@ -87,6 +87,71 @@ describe('US statement text', () => {
       expect(serialize(rows, 'CSV')).toContain('TARGET STORE')
     },
   )
+  const rollover = 'Statement Period: 12/20/2025 - 01/19/2026'
+  it.each([
+    [
+      'Statement Period: 03/01/2026 - 03/31/2026',
+      '03/05',
+      '03/06',
+      '2026-03-05',
+      '2026-03-06',
+    ],
+    [january, '01/14', '01/15', '2026-01-14', '2026-01-15'],
+    [rollover, '12/23', '12/24', '2025-12-23', '2025-12-24'],
+  ])(
+    'preserves 1/15 MARKET in a single date column for %s',
+    (period, first, second, marketDate, coffeeDate) => {
+      expect(
+        pdf(period, first + ' 1/15 MARKET -12.00', second + ' COFFEE -4.00'),
+      ).toMatchObject([
+        {
+          date: marketDate,
+          description: '1/15 MARKET',
+          amount: -12,
+          errors: [],
+        },
+        { date: coffeeDate, description: 'COFFEE', amount: -4, errors: [] },
+      ])
+    },
+  )
+  it.each([
+    [january, '01/01 01/16', '2026-01-01'],
+    [rollover, '12/31 01/02', '2025-12-31'],
+  ])(
+    'honors explicit transaction and posting columns for %s',
+    (period, dates, date) => {
+      const rows = pdf(
+        period,
+        'Standard Purchases',
+        'Trans Date  Post Date  Description  Amount',
+        dates + ' WHOLE FOODS 42.50',
+      )
+      expect(rows).toMatchObject([
+        { date, description: 'WHOLE FOODS', amount: -42.5, errors: [] },
+      ])
+    },
+  )
+  it('requires a strict majority and keeps distant dates in merchant names', () => {
+    const lines = [
+      january,
+      '1/14 1/15 STORE -12.00',
+      '1/15 1/16 CAFE -4.00',
+      '1/31 1/15 MARKET -5.00',
+    ]
+    expect(pdf(...lines).map((row) => row.description)).toEqual([
+      'STORE',
+      'CAFE',
+      '1/15 MARKET',
+    ])
+    expect(pdf(...lines, '1/31 COFFEE -3.00')[0].description).toBe('1/15 STORE')
+  })
+  it('requires merchant text to infer two columns from one row', () => {
+    expect(pdf(january, '1/14 1/15 42.50')[0].description).toBe('1/15')
+    expect(pdf(january, '1/14 1/15 STORE 42.50')[0].description).toBe('STORE')
+    expect(pdf(january, '1/31 1/15 MARKET 42.50')[0].description).toBe(
+      '1/15 MARKET',
+    )
+  })
   it('accepts January 15 as the only date on a purchase', () => {
     const rows = pdf(january, 'Standard Purchases', '1/15 STORE 10.00')
     expect(rows).toMatchObject([

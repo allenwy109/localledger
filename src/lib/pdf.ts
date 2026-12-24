@@ -193,6 +193,14 @@ function resolveDate(
   return dateISO(`${year}-${m}-${String(day).padStart(2, '0')}`)
 }
 
+const transactionColumn =
+  /\b(?:trans?|transaction|sale|purchase)\.? (?:date|dt)\b/i
+const postingColumn = /\bpost(?:ing|ed)?\.? (?:date|dt)\b/i
+const hasDateColumns = (text: string) =>
+  transactionColumn.test(text) && postingColumn.test(text)
+const dateShape = (token: string) =>
+  token.replace(/\d+/g, '#').replace(/[a-z]+\.?/gi, 'M')
+
 export function parseItems(items: Item[]) {
   const lines: Item[][] = []
   for (const item of [...items]
@@ -266,13 +274,46 @@ export function parseItems(items: Item[]) {
     items.map((i) => i.str.trim()).join('').length < 20
   )
     throw Error(scannedMessage)
+  const candidates = records.filter(
+    (r) => r.raw && r.hasAmount && !r.header && !r.skip,
+  )
   const statement = period(
     records.filter((r) => r.header && !r.skip).map((r) => r.text),
     records.map((r) => r.text),
-    records
-      .filter((r) => r.raw && r.hasAmount && !r.header && !r.skip)
-      .map((r) => r.raw),
+    candidates.map((r) => r.raw),
   )
+  const explicitDual = records.some(({ text }) => hasDateColumns(text))
+  function postingToken(raw: string, body: string, date: string) {
+    const token = raw && body.match(prefix)?.[0]
+    if (
+      !token ||
+      token === '24/7' ||
+      dateShape(raw) !== dateShape(token) ||
+      isAmount({ str: token })
+    )
+      return ''
+    const posted = resolveDate(token, statement, [])
+    if (!posted) return ''
+    if (explicitDual) return token
+    // Compare resolved ISO dates so a posting can cross the year boundary.
+    const days = (Date.parse(posted) - Date.parse(date)) / 86400000
+    return days >= -3 && days <= 14 ? token : ''
+  }
+  function inferDualLayout() {
+    let plausible = 0
+    for (const { raw, body } of candidates) {
+      const token = postingToken(raw, body, resolveDate(raw, statement, []))
+      if (!token) continue
+      if (candidates.length === 1) {
+        const next = body.slice(token.length).trim().split(' ')[0]
+        return !!next && !isAmount({ str: next })
+      }
+      plausible++
+    }
+    // A strict majority requires both rows in a two-row statement.
+    return plausible >= 2 && plausible > candidates.length / 2
+  }
+  const dualLayout = explicitDual || inferDualLayout()
   const rows: Tx[] = []
   let debit: number | undefined,
     credit: number | undefined,
@@ -325,6 +366,7 @@ export function parseItems(items: Item[]) {
         periodHeader.test(body) ||
         shortSlash.test(body) ||
         flowBreak.test(body) ||
+        hasDateColumns(body) ||
         summaryLabel.test(body)
       )
         continuation = undefined
@@ -354,18 +396,9 @@ export function parseItems(items: Item[]) {
     const date = raw ? resolveDate(raw, statement, errors) : ''
     if (!date && !errors.length)
       errors.push('transaction date missing or unreadable')
-    // Only consume a second date in a matching card-column format.
-    const posted = raw && body.match(prefix)?.[0]
-    const shape = (token: string) =>
-      token.replace(/\d+/g, '#').replace(/[a-z]+\.?/gi, 'M')
-    const dual =
-      posted &&
-      posted !== '24/7' &&
-      shape(raw) === shape(posted) &&
-      !isAmount({ str: posted }) &&
-      resolveDate(posted, statement, [])
+    const posted = dualLayout && postingToken(raw, body, date)
     const offset = raw
-      ? raw.split(' ').length + (dual ? posted.split(' ').length : 0)
+      ? raw.split(' ').length + (posted ? posted.split(' ').length : 0)
       : 0
     const fields = words.slice(offset)
     const numbers = fields.filter(isAmount)
