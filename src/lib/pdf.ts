@@ -11,6 +11,7 @@ const prefix = new RegExp(
   String.raw`^(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{8}|\d{1,2}[-./]\d{1,2}(?:[-./](?:\d{4}|\d{2}))?|${monthDay}(?:,? \d{4})?)(?= |$)`,
   'i',
 )
+const shortSlash = /^(\d{1,2})\/(\d{1,2})$/
 const fullDate = String.raw`(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4}|${monthDay},? \d{4})`
 const periodDate = String.raw`(?:${fullDate}|${named} \d{4})`
 const periodHeader = new RegExp(
@@ -91,7 +92,17 @@ function period(
         )
       )
     })
-  const order = slashOrder([...transactionDates, ...contexts], lines)
+  const evidence = [...transactionDates, ...contexts]
+  // A yearless prefix must not change the order of year-qualified slash dates.
+  const hasFullSlash = evidence.some((token) =>
+    /\b\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})\b/.test(token),
+  )
+  const order = slashOrder(
+    hasFullSlash
+      ? evidence.filter((token) => !shortSlash.test(token))
+      : evidence,
+    lines,
+  )
   const text =
     contexts.find((h) => /\d{4}.*\d{4}/.test(h)) || contexts.find(Boolean) || ''
   const years = text.match(/\b(?:19|20)\d{2}\b/g) || []
@@ -113,8 +124,9 @@ function period(
   // Preserve the named-month hint for short dates, consistently across the PDF.
   const namedDayFirst =
     singleMonth &&
-    lines.some((line) => {
-      const short = line.match(/^(\d{1,2})\/(\d{1,2}) /)
+    !hasFullSlash &&
+    transactionDates.some((date) => {
+      const short = date.match(shortSlash)
       return short && +short[1] !== start && +short[2] === start
     })
   const slash = order ?? (namedDayFirst ? 'dmy' : 'mdy')
@@ -174,19 +186,23 @@ export function parseItems(items: Item[]) {
       }
     }
     const text = words.map((w) => w.str).join(' ')
-    const raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
+    const hasAmount = words.some(isAmount)
+    let raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
+    // Reserve the common merchant phrase, but keep 24/07 and 24/7/26.
+    if (raw === '24/7' || (!hasAmount && shortSlash.test(raw))) raw = ''
     const body = text.slice(raw.length).trim()
     const skip = summary(body, !!raw)
     const header =
       periodHeader.test(text) ||
       statementYear.test(text) ||
-      (!raw && !words.some(isAmount))
+      (!raw && !hasAmount)
     return {
       words,
       text,
       raw,
       body,
       header,
+      hasAmount,
       skip,
       sourceRow: i + 1,
       page: line[0].page,
@@ -200,7 +216,9 @@ export function parseItems(items: Item[]) {
   const statement = period(
     records.filter((r) => r.header && !r.skip).map((r) => r.text),
     records.map((r) => r.text),
-    records.filter((r) => r.raw && !r.header && !r.skip).map((r) => r.raw),
+    records
+      .filter((r) => r.raw && r.hasAmount && !r.header && !r.skip)
+      .map((r) => r.raw),
   )
   const rows: Tx[] = []
   let debit: number | undefined,
@@ -243,6 +261,7 @@ export function parseItems(items: Item[]) {
       if (
         raw ||
         periodHeader.test(body) ||
+        shortSlash.test(body) ||
         flowBreak.test(body) ||
         summaryLabel.test(body)
       )
