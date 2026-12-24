@@ -52,6 +52,43 @@ describe('PDF statement rows', () => {
     )
     blocked(rows, /Running balance mismatch/)
   })
+  it('keeps dated Total transactions with and without a balance', () => {
+    const rows = positioned(
+      '05/12/2026|Total|-5.00|84.00',
+      '05/12/2026|Total 5.00',
+      '05/12/2026|Total Fees Market|-2.00',
+      '05/12/2026|Total Fees|2.00',
+      'Total 2.00',
+    )
+    expect(rows).toMatchObject([
+      { description: 'Total', amount: -5, balance: 84 },
+      { description: 'Total', amount: 5 },
+      { description: 'Total Fees Market', amount: -2 },
+    ])
+    expect(transactionErrors(rows)).toEqual([])
+  })
+  it('ignores a standalone summary label', () => {
+    expect(pdf('Total')).toEqual([])
+  })
+  it('handles split summaries and still checks closing balances', () => {
+    const rows = pdf(
+      '2026-05-12 Tea -5.00',
+      'Total',
+      '-5.00',
+      'Closing Balance',
+      '$ 84.00',
+    )
+    expect(rows).toMatchObject([
+      { description: 'Tea', amount: -5, balance: 84 },
+    ])
+    expect(transactionErrors(rows)).toEqual([])
+    expect(() => serialize(rows, 'OFX')).not.toThrow()
+  })
+  it('only consumes the immediately following amount without merchant text', () => {
+    blocked(pdf('Total', '-5.00', '-3.00'), /Row 3: transaction date missing/)
+    blocked(pdf('Total', 'Tea -5.00'), /Row 2: transaction date missing/)
+    blocked(pdf('Total 5.00', '-3.00'), /Row 2: transaction date missing/)
+  })
   it('keeps merchants and filters only complete summary labels', () => {
     const rows = pdf(
       'Opening Balance as of May 1, 2026: $100.00',

@@ -44,7 +44,7 @@ export function totals(lines: Line[]) {
   return { debit, credit, balanced: debit === credit }
 }
 export function journal(text: string) {
-  const { headers, rows, numbers, delimiter } = readCSV(text)
+  const { headers, rows, numbers, delimiter, quoted } = readCSV(text)
   const keys = headers.map((h) => h.toLowerCase())
   const amazon = keys.includes('amount-type')
   if (
@@ -102,7 +102,7 @@ export function journal(text: string) {
       names.map((n) => row[keys.indexOf(n)]?.trim()).find(Boolean) || ''
     const number = numbers[i]
     const warn = (reason: string) => issues.push(`Row ${number} (${reason})`)
-    const error = widthError(row, headers, delimiter)
+    const error = widthError(row, headers, delimiter, quoted[i])
     if (error) {
       warn(error)
       return

@@ -37,47 +37,40 @@ const patterns = {
   fitid: /fitid|transaction id/i,
 }
 export type Mapping = Record<keyof typeof patterns, number>
-export function columns(headers: string[], rows: string[][] = []) {
+export function columns(headers: string[], _rows?: string[][]) {
   const map = Object.fromEntries(
     Object.entries(patterns).map(([key, p]) => [
       key,
       headers.findIndex((h) => p.test(h)),
     ]),
   ) as Mapping
-  const eligible = (h: string, i: number) => {
-    if (patterns.date.test(h) || patterns.balance.test(h)) return false
-    let hasDate = false
-    for (const row of rows) {
-      const value = row[i]?.trim()
-      if (!value) continue
-      if (!/^\d{8}$/.test(value) || !dateISO(value)) return true
-      hasDate = true
-    }
-    return !hasDate
-  }
+  const eligible = (h: string) =>
+    !patterns.date.test(h) && !patterns.balance.test(h)
   for (const k of ['debit', 'credit'] as const)
-    map[k] = headers.findIndex((h, i) => patterns[k].test(h) && eligible(h, i))
-  map.amount = headers.findIndex(
-    (h, i) => /^amount$/i.test(h) && eligible(h, i),
-  )
-  if (map.amount < 0)
-    map.amount = headers.findIndex(
-      (h, i) =>
-        patterns.amount.test(h) &&
-        eligible(h, i) &&
-        !patterns.debit.test(h) &&
-        !patterns.credit.test(h),
-    )
+    map[k] = headers.findIndex((h) => patterns[k].test(h) && eligible(h))
+  // Prefer a complete debit/credit pair over a redundant value column.
+  if (map.debit >= 0 && map.credit >= 0) map.amount = -1
+  else {
+    map.amount = headers.findIndex((h) => /^amount$/i.test(h))
+    if (map.amount < 0)
+      map.amount = headers.findIndex(
+        (h) =>
+          patterns.amount.test(h) &&
+          eligible(h) &&
+          !patterns.debit.test(h) &&
+          !patterns.credit.test(h),
+      )
+  }
   return map
 }
 export function mapped(
-  { rows, headers, numbers, delimiter }: ReturnType<typeof readCSV>,
+  { rows, headers, numbers, delimiter, quoted }: ReturnType<typeof readCSV>,
   map = columns(headers, rows),
   order = 'auto',
 ): Tx[] {
   return rows.map((row, i) => {
     const errors: string[] = []
-    const width = widthError(row, headers, delimiter)
+    const width = widthError(row, headers, delimiter, quoted[i], map)
     if (width) errors.push(width)
     if (map.date < 0) errors.push('Map a date column')
     if (map.amount < 0 && map.debit < 0 && map.credit < 0)
@@ -117,7 +110,7 @@ export function detect(s: string) {
     ? /INTU.BID/i.test(s)
       ? 'QBO'
       : 'OFX'
-    : /^:61:/m.test(s)
+    : /^\s*:61:/m.test(s)
       ? 'MT940'
       : /<(?:\w+:)?(?:Document|BkToCstmrStmt)\b/.test(s)
         ? 'CAMT.053'
@@ -144,7 +137,8 @@ export function parseBank(s: string, format = detect(s)): Transactions {
     let balance: number | undefined
     const result: Tx[] = []
     let current: Tx | undefined
-    for (const [index, line] of s.split(/\r\n?|\n/).entries()) {
+    for (const [index, rawLine] of s.split(/\r\n?|\n/).entries()) {
+      const line = rawLine.trimStart()
       const close = line.match(/^:62[FM]:([CD])\d{6}[A-Z]{3}([\d,]+)/)
       if (close && result.length)
         result.at(-1)!.balance = money(close[2]) * (close[1] === 'D' ? -1 : 1)
@@ -258,34 +252,16 @@ export function parseBank(s: string, format = detect(s)): Transactions {
 // FNV-1a over the exported tuple, with a separate counter for identical rows.
 function transactionIds(rows: Tx[], currency: string) {
   const occurrences = new Map<string, number>()
-  const refs = rows.map((t) => t.fitid?.trim() || '')
-  const keys = rows.map((t) =>
-    JSON.stringify([
+  return rows.map((t) => {
+    const source = t.fitid?.trim() || ''
+    const ref = /^NONREF(?:\/\/.*)?$/i.test(source) ? '' : source
+    const key = JSON.stringify([
+      source,
       t.date,
-      t.amount.toFixed(2),
+      t.amount,
       t.description.trim().replace(/\s+/g, ' '),
       currency,
-    ]),
-  )
-  // Rows are chronological. Preserve the latest source reference when
-  // earlier distinct rows are inserted. Indistinguishable copies all need IDs.
-  const last = new Map<string, number>()
-  refs.forEach((ref, i) => last.set(ref, i))
-  const repeated = new Set<string>()
-  refs.forEach((ref, i) => {
-    const owner = last.get(ref)!
-    if (owner !== i && keys[owner] === keys[i]) repeated.add(ref)
-  })
-  const used = new Set(refs)
-  return refs.map((ref, i) => {
-    if (
-      ref &&
-      !/^NONREF(?:\/\/.*)?$/i.test(ref) &&
-      last.get(ref) === i &&
-      !repeated.has(ref)
-    )
-      return ref
-    const key = keys[i]
+    ])
     const n = (occurrences.get(key) || 0) + 1
     occurrences.set(key, n)
     let hash = 14695981039346656037n
@@ -294,12 +270,10 @@ function transactionIds(rows: Tx[], currency: string) {
         64,
         (hash ^ BigInt(key.charCodeAt(j))) * 1099511628211n,
       )
-    const base = 'LL' + hash.toString(36) + (n > 1 ? '-' + n : '')
-    let id = base,
-      suffix = 0
-    while (used.has(id)) id = base + '-' + ++suffix
-    used.add(id)
-    return id
+    const prefix = ref
+      ? ref.replace(/[^a-z0-9_.-]/gi, '_').slice(0, 14) + '-'
+      : 'LL'
+    return prefix + hash.toString(36).padStart(13, '0') + (n > 1 ? '-' + n : '')
   })
 }
 export function serialize(

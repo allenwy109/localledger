@@ -1,11 +1,11 @@
 import Papa from 'papaparse'
 
 const monetaryHeader =
-  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|value|withdrawals?|deposits?|sum)$/i
+  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|value|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
 const integerPart = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/
 
 // Keep one path per split count, marking ties instead of guessing.
-function repair(headers: string[], row: string[]) {
+function repair(headers: string[], row: string[], quoted: boolean[]) {
   const extra = row.length - headers.length
   if (extra <= 0 || extra > headers.length) return row
   type Path = { pairs: number[]; ambiguous: boolean }
@@ -26,6 +26,8 @@ function repair(headers: string[], row: string[]) {
       if (
         monetary &&
         n < extra &&
+        !quoted[k] &&
+        !quoted[k + 1] &&
         integerPart.test(row[k].trim()) &&
         /^\d{2}$/.test(row[k + 1].trim())
       ) {
@@ -40,13 +42,31 @@ function repair(headers: string[], row: string[]) {
   const best = paths.get(extra)
   if (!best || best.ambiguous) return row
   const result = row.slice()
-  for (const k of best.pairs.reverse())
+  for (const k of best.pairs.reverse()) {
+    quoted.splice(k, 2, false)
     result.splice(k, 2, row[k] + ',' + row[k + 1])
+  }
   return result
+}
+
+// Papa removes quotes. Walk the same raw record, skipping escaped quotes
+// and embedded commas or newlines, to retain field boundaries for validation.
+function quotedCells(raw: string, row: string[]) {
+  let offset = 0
+  return row.map((value) => {
+    const quoted = raw[offset] === '"'
+    if (quoted) {
+      offset += value.length + (value.match(/"/g)?.length || 0) + 2
+      while (/\s/.test(raw[offset] || '')) offset++
+    } else offset += value.length
+    offset++
+    return quoted
+  })
 }
 
 export function readCSV(text: string) {
   const data: string[][] = [],
+    quoted: boolean[][] = [],
     numbers: number[] = []
   let cursor = 0,
     line = 1,
@@ -60,6 +80,11 @@ export function readCSV(text: string) {
       delimiter = meta.delimiter
       if (row.length > 1 || row[0]?.trim()) {
         data.push(row)
+        quoted.push(
+          delimiter === ','
+            ? quotedCells(input.slice(cursor, meta.cursor), row)
+            : [],
+        )
         numbers.push(line)
       }
       line += input.slice(cursor, meta.cursor).match(/\r\n?|\n/g)?.length || 0
@@ -69,27 +94,42 @@ export function readCSV(text: string) {
   if (data.length < 2)
     throw Error('Check the header, quotes and data rows in your file.')
   const headers = data.shift()!.map((h) => h.trim())
+  quoted.shift()
   const rows =
-    delimiter === ',' ? data.map((row) => repair(headers, row)) : data
-  return { headers, rows, delimiter, numbers: numbers.slice(1) }
+    delimiter === ','
+      ? data.map((row, i) => repair(headers, row, quoted[i]))
+      : data
+  return { headers, rows, quoted, delimiter, numbers: numbers.slice(1) }
 }
 export function widthError(
   row: string[],
   headers: string[],
   delimiter: string,
+  quoted: boolean[] = [],
+  bank?: { amount: number; debit: number; credit: number },
 ) {
+  function possibleSplit(i: number) {
+    if (!bank)
+      return (
+        monetaryHeader.test(headers[i - 1]) && !monetaryHeader.test(headers[i])
+      )
+    const { amount, debit, credit } = bank
+    // A zero placeholder in the complementary column is a valid split entry.
+    if ((i === credit && i - 1 === debit) || (i === debit && i - 1 === credit))
+      return money(row[i - 1]) !== 0 && money(row[i]) !== 0
+    return [amount, debit, credit].includes(i - 1)
+  }
   if (
     delimiter === ',' &&
     row.length === headers.length &&
     headers.some(
-      (h, i) =>
+      (_, i) =>
         i > 0 &&
-        /description|memo|details|narrative|reference|payee|name|merchant|note|text/i.test(
-          h,
-        ) &&
-        monetaryHeader.test(headers[i - 1]) &&
+        !quoted[i] &&
+        !quoted[i - 1] &&
         integerPart.test(row[i - 1].trim()) &&
-        /^\d{1,2}$/.test(row[i].trim()),
+        /^\d{1,2}$/.test(row[i].trim()) &&
+        possibleSplit(i),
     )
   )
     return 'Ambiguous amount. Quote decimal commas or use semicolons.'

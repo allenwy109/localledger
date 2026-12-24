@@ -14,31 +14,32 @@ const prefix = new RegExp(
 const fullDate = String.raw`(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4}|${monthDay},? \d{4})`
 const periodDate = String.raw`(?:${fullDate}|${named} \d{4})`
 const periodHeader = new RegExp(
-  String.raw`^(?:(?:statement(?: period| date)?|period|date|from)\s*:?\s*)?(${periodDate}(?:\s*(?:-|to|through)\s*${periodDate})?)$`,
+  String.raw`^(?:(?:statement(?: period| date)?|period|date|from)\s*:?\s*)?(${periodDate}(?:\s*(?:[-\u2013\u2014]|to|through|until)\s*${periodDate})?)$`,
   'i',
 )
 const statementYear =
   /^(?:statement(?: period| date)?|period)\s*:?\s+((?:19|20)\d{2})$/i
 const summaryLabel =
-  /^((?:opening|beginning|previous|closing|ending|new) balance|balance (?:brought forward|carried forward|[bc]\/f)|totals?(?: (?:debits?|credits?|withdrawals?|deposits?))?)\b/i
+  /^((?:opening|beginning|previous|closing|ending|new|available|current|ledger|statement|account) balance|balance (?:forward|brought forward|carried forward|[bc]\/f)|grand total|subtotal|totals?(?: (?:debits?|credits?|withdrawals?|deposits?|fees?|charges?|payments?|amount|balance))?)\b/i
 const summaryDate = new RegExp(
   String.raw`^(?:${fullDate}|${monthDay}|\d{1,2}[-/]\d{1,2})(?= |:|$)`,
   'i',
 )
-function summary(body: string) {
+function summary(body: string, dated: boolean) {
   const label = body.match(summaryLabel)?.[1]
-  if (!label) return
-  const total = /^total/i.test(label)
+  // A bare Total after a date can be the entire merchant name.
+  if (!label || (dated && /^total$/i.test(label))) return
+  const total = /^(?:grand |sub)?total/i.test(label)
   let rest = body.slice(label.length).trim().replace(/^:\s*/, '')
   if (!total)
     rest = rest
       .replace(/^(?:as of|on)[: ]+/i, '')
       .replace(summaryDate, '')
       .replace(/^:?\s*/, '')
-  const values = rest
-    .split(' ')
-    .filter((v) => v && !/^[$€£]$/.test(v))
-    .map(money)
+  const tokens = rest.split(' ').filter((v) => v && !/^[$€£]$/.test(v))
+  // An integer in a dated merchant name (e.g. Total 123) is not a total.
+  if (dated && total && tokens.some((v) => !numeric.test(v))) return
+  const values = tokens.map(money)
   if (values.every(Number.isFinite))
     return { label, total, value: values.at(-1) }
 }
@@ -128,7 +129,7 @@ export function parseItems(items: Item[]) {
     const text = words.map((w) => w.str).join(' ')
     const raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
     const body = text.slice(raw.length).trim()
-    const skip = summary(body)
+    const skip = summary(body, !!raw)
     const header =
       periodHeader.test(text) ||
       statementYear.test(text) ||
@@ -136,7 +137,7 @@ export function parseItems(items: Item[]) {
     return { words, text, raw, body, header, skip, sourceRow: i + 1 }
   })
   if (
-    !records.some((r) => r.raw || !r.header) &&
+    !records.some((r) => r.raw || r.skip || !r.header) &&
     items.map((i) => i.str.trim()).join('').length < 20
   )
     throw Error(scannedMessage)
@@ -149,12 +150,23 @@ export function parseItems(items: Item[]) {
     hasBalance = false
   let previous: number | undefined
   const cents = (n: number) => Math.round(n * 100)
-  for (const { words, raw, body, header, skip, sourceRow } of records) {
+  for (const [i, record] of records.entries()) {
+    const { words, raw, body, header, sourceRow } = record
+    let { skip } = record
+    const prior = records[i - 1]?.skip
+    if (prior && prior.value === undefined && !raw) {
+      // Route a split balance through the same checks as an inline balance.
+      const fields = words.filter((w) => !/^[$€£]$/.test(w.str))
+      if (fields.length === 1 && isAmount(fields[0]))
+        skip = { ...prior, value: money(fields[0].str) }
+    }
     if (skip) {
       const { label, total, value } = skip
-      if (total || value === undefined) continue
+      // Available funds can include holds outside the posted ledger.
+      if (total || value === undefined || /^available/i.test(label)) continue
       const balance = cents(value)
-      const opening = /^(opening|beginning|previous|balance b)/i.test(label)
+      const opening =
+        /^(opening|beginning|previous|balance (?:b|forward))/i.test(label)
       if (previous !== undefined && previous !== balance && rows.length) {
         rows
           .at(-1)!
@@ -199,31 +211,35 @@ export function parseItems(items: Item[]) {
         ? money(numbers.pop()!.str)
         : undefined
     const field = numbers.at(-1)
-    let amount = field ? money(field.str) : NaN
+    function signedAmount(token: string, direction: number) {
+      const value = money(token)
+      if (/[+()-]/.test(token)) {
+        if (direction * value < 0)
+          errors.push('Explicit sign conflicts with debit or credit column')
+        return value
+      }
+      return direction < 0 ? -value : value
+    }
+    let amount = NaN
     if (!field) errors.push('Could not parse transaction amount')
-    else if (debit !== undefined && credit === undefined) {
-      const rising =
+    else if (debit !== undefined && credit !== undefined) {
+      if (numbers.length === 2)
+        amount = signedAmount(numbers[0].str, -1) + signedAmount(field.str, 1)
+      else {
+        const distance = Math.abs(field.x - debit) - Math.abs(field.x - credit)
+        amount = signedAmount(field.str, Math.sign(distance))
+      }
+    } else {
+      const direction = debit !== undefined ? -1 : credit !== undefined ? 1 : 0
+      amount = signedAmount(field.str, direction)
+      if (
+        !/[+()-]/.test(field.str) &&
+        numbers.length === 1 &&
         balance !== undefined &&
         previous !== undefined &&
-        cents(balance) - previous === cents(amount)
-      if (!rising) amount = -Math.abs(amount)
-    } else if (debit !== undefined && credit !== undefined) {
-      if (numbers.length === 2)
-        amount = Math.abs(amount) - Math.abs(money(numbers[0].str))
-      else if (Math.abs(field.x - debit) < Math.abs(field.x - credit))
-        amount = -Math.abs(amount)
-    } else if (
-      debit === undefined &&
-      credit === undefined &&
-      numbers.length === 1 &&
-      balance !== undefined &&
-      previous !== undefined &&
-      amount > 0 &&
-      !field.str.includes('+') &&
-      previous - cents(balance) === cents(amount)
-    ) {
-      // Unsigned amounts already cover increases. Only infer an exact decrease.
-      amount = -amount
+        Math.abs(cents(balance) - previous) === Math.abs(cents(amount))
+      )
+        amount = Math.sign(cents(balance) - previous) * Math.abs(amount)
     }
     if (balance !== undefined) {
       if (previous !== undefined && previous + cents(amount) !== cents(balance))

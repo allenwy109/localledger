@@ -84,7 +84,21 @@ describe('statements', () => {
     it('round trips ' + format, () => {
       const s = serialize(bankSample, format)
       expect(detect(s)).toBe(format)
-      expect(parseBank(s)).toMatchObject(bankSample)
+      const rows = parseBank(s)
+      expect(rows).toMatchObject(
+        bankSample.map(({ fitid, ...tx }) => ({
+          ...tx,
+          fitid:
+            format === 'CSV'
+              ? fitid
+              : format === 'MT940'
+                ? expect.stringMatching(/^[a-z0-9]{16}$/i)
+                : expect.stringMatching(
+                    new RegExp('^' + fitid + '-[a-z0-9]+$'),
+                  ),
+        })),
+      )
+      expect(new Set(rows.map((t) => t.fitid)).size).toBe(bankSample.length)
       if (format === 'QBO' || format === 'OFX') {
         expect(s.startsWith('OFXHEADER:100')).toBe(true)
         expect(s.endsWith('</BANKMSGSRSV1></OFX>')).toBe(true)
@@ -92,7 +106,9 @@ describe('statements', () => {
         if (format === 'QBO') expect(s).toContain('<INTU.BID>')
       }
       if (format === 'MT940')
-        expect(s).toContain(':61:260501D43,20NTRFLL100\r\n:86:Office supplies')
+        expect(s).toMatch(
+          /:61:260501D43,20NTRF[a-z0-9]{16}\r\n:86:Office supplies/i,
+        )
       if (format === 'CAMT.053') {
         expect(XMLValidator.validate(s)).toBe(true)
         expect(s).toContain('Hosting &amp; domain')

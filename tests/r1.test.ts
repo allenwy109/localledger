@@ -314,7 +314,7 @@ describe('bank exchange formats', () => {
     const original = ids(rows, format)
     expect(new Set(original).size).toBe(5)
     expect(original).not.toContain('dup')
-    expect(original.at(-1)).toBe('source')
+    expect(original.at(-1)).toMatch(/^source-[a-z0-9]+$/)
     expect(
       ids([{ ...t, description: 'new' }, ...rows], format).slice(1),
     ).toEqual(original)
