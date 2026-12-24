@@ -1,0 +1,55 @@
+# LocalLedger
+
+> [LocalLedger financial file converter](https://localledger.aiotfy.com/) converts settlement reports, bank files and text-layer PDF statements into accounting imports.
+
+Processing is 100% client-side in your browser. File contents stay on your device with 0 bytes uploaded, no server storage of financial files and no account required. Bank format exports include all rows. Free journal and PDF downloads include up to 10 lines. Review the full preview before importing.
+
+## Accounting targets
+
+- QuickBooks Online supports QBO Journal Entry CSV for settlements and Web Connect QBO/OFX files for bank activity.
+- Xero Manual Journal CSV uses *TaxRate = No Tax and balanced file splitting (<=300 rows per file). Xero Bank CSV is for statement transactions.
+- SaasAnt / Transaction Pro imports use a single-column signed Amount CSV with positive debits for journals.
+
+## Supported sources
+
+- Settlement journals accept Amazon Flat File V2 settlements, Stripe balance/payout exports, PayPal Activity Download CSVs and Shopify Payments Payout Transactions & Summary CSVs. Etsy requires manual mapping.
+- Bank formats include Chase, Wells Fargo (headerless), Bank of America, Citi, Capital One (Credit Card & 360 Checking/Savings), OFX/QBO/MT940/CAMT.053 and bank CSVs.
+- PDF statements support US/EU text-layer bank statement PDFs with selectable text. Image-only scans require separate text recognition.
+
+## Settlement journals
+
+- [Amazon Settlement to QuickBooks Online](https://localledger.aiotfy.com/amazon-settlement-to-quickbooks/)
+- [Amazon Settlement to Xero Manual Journal CSV](https://localledger.aiotfy.com/amazon-settlement-to-xero/)
+- [Amazon Flat File V2 Settlement Report Guide](https://localledger.aiotfy.com/amazon-new-settlement-report-format/)
+- [Stripe Payouts to QuickBooks Online](https://localledger.aiotfy.com/stripe-payouts-to-quickbooks/)
+- [Stripe Fees and Refunds Journal Entry Guide](https://localledger.aiotfy.com/stripe-fees-refunds-journal-entry/)
+- [Shopify Payouts to QuickBooks Online Journal CSV](https://localledger.aiotfy.com/shopify-payouts-to-quickbooks/)
+- [Etsy Statement to QuickBooks | Journal Guide](https://localledger.aiotfy.com/etsy-statement-to-quickbooks/)
+- [PayPal Settlement to Xero Manual Journal CSV](https://localledger.aiotfy.com/paypal-settlement-to-xero/)
+- [PayPal Activity to QuickBooks Online Journal CSV](https://localledger.aiotfy.com/paypal-to-quickbooks-journal-csv/)
+- [Shopify Payments Payouts to Xero Manual Journal CSV](https://localledger.aiotfy.com/shopify-payouts-to-xero-csv/)
+
+## Bank formats
+
+- [CSV to QBO Web Connect Converter](https://localledger.aiotfy.com/csv-to-qbo/)
+- [CSV to OFX Bank Statement Converter](https://localledger.aiotfy.com/csv-to-ofx/)
+- [OFX to CSV Bank Transaction Converter](https://localledger.aiotfy.com/ofx-to-csv/)
+- [QBO to CSV for Spreadsheet Review](https://localledger.aiotfy.com/qbo-to-csv/)
+- [MT940 to CSV Statement Converter](https://localledger.aiotfy.com/mt940-to-csv/)
+- [MT940 to QBO Web Connect Converter](https://localledger.aiotfy.com/mt940-to-qbo/)
+- [CAMT.053 XML to CSV Converter](https://localledger.aiotfy.com/camt-053-to-csv/)
+- [CAMT.053 to QBO Web Connect Converter](https://localledger.aiotfy.com/camt-053-to-qbo/)
+- [OFX to QBO Web Connect Converter](https://localledger.aiotfy.com/ofx-to-qbo/)
+- [Bank Formats Compared | CSV, OFX, QBO, MT940 and CAMT](https://localledger.aiotfy.com/bank-statement-format-comparison/)
+- [Citi Credit Card Statement to CSV | Credits and Purchases](https://localledger.aiotfy.com/citi-statement-to-csv/)
+- [Capital One Statement to CSV | Credit Card and 360](https://localledger.aiotfy.com/capital-one-statement-to-csv/)
+
+## PDF statements
+
+- [Bank Statement PDF to CSV Converter](https://localledger.aiotfy.com/bank-statement-pdf-to-csv/)
+- [Bank Statement PDF to QBO Web Connect](https://localledger.aiotfy.com/bank-statement-pdf-to-qbo/)
+- [Bank Statement PDF to Excel via CSV](https://localledger.aiotfy.com/bank-statement-pdf-to-excel/)
+- [Chase, Bank of America and Wells Fargo PDF to CSV](https://localledger.aiotfy.com/chase-bank-of-america-wells-fargo-pdf-to-csv/)
+- [Bank of America PDF to CSV | Checking and Credit Cards](https://localledger.aiotfy.com/bank-of-america-pdf-to-csv/)
+- [How Client-Side Financial Converters Protect Privacy](https://localledger.aiotfy.com/client-side-financial-converters/)
+- [One-Time vs Subscription Bookkeeping Tools](https://localledger.aiotfy.com/one-time-vs-subscription-bookkeeping-tools/)

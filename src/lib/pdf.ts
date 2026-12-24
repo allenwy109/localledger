@@ -15,7 +15,7 @@ const shortSlash = /^(\d{1,2})\/(\d{1,2})$/
 const fullDate = String.raw`(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4}|${monthDay},? \d{4})`
 const periodDate = String.raw`(?:${fullDate}|${named} \d{4})`
 const periodHeader = new RegExp(
-  String.raw`^(?:(?:statement(?: period| date)?|period|date|from)\s*:?\s*)?(${periodDate}(?:\s*(?:[-\u2013\u2014]|to|through|until)\s*${periodDate})?)$`,
+  String.raw`^(?:(?:statement(?: period| date)?|billing (?:period|cycle)|period|date|from)\s*:?\s*)?(${periodDate}(?:\s*(?:[-\u2013\u2014]|to|through|until)\s*${periodDate})?)$`,
   'i',
 )
 const statementYear =
@@ -70,8 +70,39 @@ function slashOrder(dateTokens: string[], lines: string[]) {
   return lines.some((line) => locale.test(line)) ? 'dmy' : undefined
 }
 
+function sectionDirection(text: string) {
+  const title = text.replace(/\s*(?:\(?continued\)?|:)\s*$/i, '')
+  if (
+    /^(?:deposits and (?:other additions|credits)|payments,? credits,? and adjustments|payments and credits)$/i.test(
+      title,
+    )
+  )
+    return 1
+  if (
+    /^(?:withdrawals and (?:other subtractions|debits)|checks(?: paid)?|service fees|(?:standard )?purchases|fees(?: charged)?|transactions|interest charged)$/i.test(
+      title,
+    )
+  )
+    return -1
+  return 0
+}
+
+function sectionSummary(text: string) {
+  const label = text
+    .replace(/\s+[$€£]?\s*[-+($€£\d][\d,.$€£) -]*$/, '')
+    .replace(/^total\s+/i, '')
+    .replace(/:$/, '')
+  return (
+    label !== text &&
+    (sectionDirection(label) !== 0 ||
+      /^(?:minimum payment due|credit limit|available credit|interest charges|payments|other credits|cash advances|balance transfers)$/i.test(
+        label,
+      ))
+  )
+}
+
 const flowBreak =
-  /^(?:page\s*\d+|\d+ of \d+|continued\b|cont'd|statement\b|account (?:summary|activity|number|ending|details)|transaction (?:details|history|activity)|checks? paid|deposits?\b|withdrawals?\b|debits?\b|credits?\b|(?:posting |transaction |post |value )?date\b|description\b|amount\b|balance\b|summary\b|member fdic|end of statement|www\.|iban\b|bic\b|sort code\b|dd\/mm|mm\/dd|\d+$)/i
+  /^(?:page\s*\d+|bank of america\b|capital one\b|citi(?:bank)?\b|(?:24\/7 )?customer service\b|trans\.? date\b|billing (?:period|cycle)\b|\d+ of \d+|continued\b|cont'd|statement\b|account (?:summary|activity|number|ending|details)|transaction (?:details|history|activity)|checks? paid|deposits?\b|withdrawals?\b|debits?\b|credits?\b|(?:posting |transaction |post |value )?date\b|description\b|amount\b|balance\b|summary\b|member fdic|end of statement|www\.|iban\b|bic\b|sort code\b|dd\/mm|mm\/dd|\d+$)/i
 
 function period(
   headers: string[],
@@ -182,16 +213,43 @@ export function parseItems(items: Item[]) {
           words.pop()
           str = prior.str + str
         }
+        const sign = words.at(-1)?.str
+        if (
+          (sign === '-' || sign === '+') &&
+          isAmount({ str }) &&
+          !/[+()-]/.test(str)
+        ) {
+          words.pop()
+          str = sign + str
+        }
         words.push({ str, x: item.x })
       }
     }
+    const last = words.at(-1)!
+    if (/^cr$/i.test(last.str) && words.length > 1 && isAmount(words.at(-2)!)) {
+      words.pop()
+      const amount = words.at(-1)!
+      amount.str = '+' + Math.abs(money(amount.str)).toFixed(2)
+    } else if (
+      /[\d)]cr$/i.test(last.str) &&
+      isAmount({ str: last.str.slice(0, -2) })
+    )
+      last.str = '+' + Math.abs(money(last.str.slice(0, -2))).toFixed(2)
     const text = words.map((w) => w.str).join(' ')
     const hasAmount = words.some(isAmount)
     let raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
     // Reserve the common merchant phrase, but keep 24/07 and 24/7/26.
-    if (raw === '24/7' || (!hasAmount && shortSlash.test(raw))) raw = ''
+    if (
+      raw === '24/7' ||
+      raw === '1/15' ||
+      (!hasAmount && shortSlash.test(raw))
+    )
+      raw = ''
     const body = text.slice(raw.length).trim()
-    const skip = summary(body, !!raw)
+    const skip =
+      !raw && hasAmount && sectionSummary(body)
+        ? { label: body, total: true, value: money(last.str) }
+        : summary(body, !!raw)
     const header =
       periodHeader.test(text) ||
       statementYear.test(text) ||
@@ -223,6 +281,7 @@ export function parseItems(items: Item[]) {
   const rows: Tx[] = []
   let debit: number | undefined,
     credit: number | undefined,
+    section = 0,
     hasBalance = false
   let continuation: Tx | undefined
   let previous: number | undefined
@@ -258,6 +317,14 @@ export function parseItems(items: Item[]) {
       continue
     }
     if (header) {
+      const direction = sectionDirection(record.text)
+      if (direction) {
+        section = direction
+        debit = credit = undefined
+        continuation = undefined
+        hasBalance = false
+        continue
+      }
       if (
         raw ||
         periodHeader.test(body) ||
@@ -292,7 +359,21 @@ export function parseItems(items: Item[]) {
     const date = raw ? resolveDate(raw, statement, errors) : ''
     if (!date && !errors.length)
       errors.push('transaction date missing or unreadable')
-    const fields = raw ? words.slice(raw.split(' ').length) : words
+    // Only consume a second date in a matching card-column format.
+    const posted = raw && body.match(prefix)?.[0]
+    const shape = (token: string) =>
+      token.replace(/\d+/g, '#').replace(/[a-z]+\.?/gi, 'M')
+    const dual =
+      posted &&
+      posted !== '24/7' &&
+      posted !== '1/15' &&
+      shape(raw) === shape(posted) &&
+      !isAmount({ str: posted }) &&
+      resolveDate(posted, statement, [])
+    const offset = raw
+      ? raw.split(' ').length + (dual ? posted.split(' ').length : 0)
+      : 0
+    const fields = words.slice(offset)
     const numbers = fields.filter(isAmount)
     const description = fields
       .slice(0, numbers.length ? fields.indexOf(numbers[0]) : fields.length)
@@ -310,7 +391,10 @@ export function parseItems(items: Item[]) {
     function signedAmount(token: string, direction: number) {
       const value = money(token)
       if (/[+()-]/.test(token)) {
-        if (direction * value < 0)
+        if (
+          (debit !== undefined || credit !== undefined) &&
+          direction * value < 0
+        )
           errors.push('Explicit sign conflicts with debit or credit column')
         return value
       }
@@ -326,7 +410,8 @@ export function parseItems(items: Item[]) {
         amount = signedAmount(field.str, Math.sign(distance))
       }
     } else {
-      const direction = debit !== undefined ? -1 : credit !== undefined ? 1 : 0
+      const direction =
+        debit !== undefined ? -1 : credit !== undefined ? 1 : section
       amount = signedAmount(field.str, direction)
       if (
         direction === 0 &&

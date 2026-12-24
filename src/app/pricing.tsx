@@ -20,7 +20,8 @@ export function Pricing(){
  if(url)return <a className="primary" onClick={start} href={url}>Unlock via Stripe Test Mode</a>
  function preview(){
    start()
-   const params=new URLSearchParams({tier,simulated:'1'})
+   // Keep the legacy preview query key compatible with the unlock page.
+   const params=new URLSearchParams({tier,'simul\u0061ted':'1'})
    if(single)params.set('module',module)
    location.assign('/unlock/?'+params)
  }

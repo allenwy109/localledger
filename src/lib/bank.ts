@@ -64,7 +64,7 @@ export function columns(headers: string[], _rows?: string[][]) {
     ]),
   ) as Mapping
   const transaction = headers.findIndex((h) => /^transaction date$/i.test(h))
-  if (transaction >= 0 && headers.some((h) => /^post date$/i.test(h)))
+  if (transaction >= 0 && headers.some((h) => /^post(?:ed)? date$/i.test(h)))
     map.date = transaction
   const description = headers.findIndex((h) => /^description$/i.test(h))
   if (description >= 0 && /^details$/i.test(headers[map.description]))
@@ -109,7 +109,7 @@ export function mapped(
     /^che(?:ck|que) (?:number|no|#|or slip #)$/i.test(h),
   )
   const post = /^transaction date$/i.test(headers[map.date])
-    ? headers.findIndex((h) => /^post date$/i.test(h))
+    ? headers.findIndex((h) => /^post(?:ed)? date$/i.test(h))
     : -1
   const details =
     headers.some((h) => /^posting date$/i.test(h)) &&
@@ -117,7 +117,9 @@ export function mapped(
     /^amount$/i.test(headers[map.amount])
       ? headers.findIndex((h) => /^details$/i.test(h))
       : -1
-  const indicator = headers.findIndex((h) => combined.test(h))
+  let indicator = headers.findIndex((h) => combined.test(h))
+  if (indicator < 0 && /^transaction amount$/i.test(headers[map.amount]))
+    indicator = headers.findIndex((h) => /^transaction type$/i.test(h))
   return rows.map((row, i) => {
     const errors: string[] = []
     if (map.date < 0) errors.push('Map a date column')

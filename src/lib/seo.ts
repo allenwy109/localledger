@@ -1,9 +1,7 @@
-export const base = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://localledger.aiotfy.com'
-).replace(/\/+$/, '')
+export const base = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://localledger.aiotfy.com').replace(/\/+$/, '')
 export const homeTitle = 'LocalLedger | Private Financial File Converter'
 export const homeDescription =
-  'Convert Amazon and Stripe reports to journals, switch between bank statement formats and extract text PDFs. Files stay in your browser from start to finish.'
+  'Convert Amazon, Stripe, PayPal and Shopify reports to journals, switch bank file formats and extract text PDFs. Your files stay in your browser.'
 export const homeFAQ = [
   [
     'Where do my files go?',
@@ -415,16 +413,16 @@ const settlement: Guide[] = [
   },
   {
     slug: 'shopify-payouts-to-quickbooks',
-    title: 'Shopify Payouts to QuickBooks | Manual Journal Guide',
+    title: 'Shopify Payouts to QuickBooks Online Journal CSV',
     description:
       'Map Shopify Payments transactions to QuickBooks Online. Reconcile payout fees, refunds and adjustments against the deposit in your bank CSV.',
     summary:
-      'Prepare a QuickBooks worksheet from the Shopify Payments payout transactions CSV. Tie one payout to its bank credit and preserve order references for partial refunds.',
+      'Generate a QuickBooks Online journal from the Shopify Payments payout transactions CSV. Tie one payout to its bank credit and preserve order references for partial refunds.',
     headers: [
       {
-        source: 'Transaction Date',
+        source: 'Payout Date / Transaction Date',
         target: 'Journal Date',
-        note: 'Use the activity date for individual entries and retain the payout date for matching.',
+        note: 'The journal prefers Payout Date. Check Transaction Date when the payout date is missing.',
       },
       {
         source: 'Type',
@@ -471,13 +469,13 @@ const settlement: Guide[] = [
     ],
     steps: [
       'Group Shopify Payments activity by payout ID. Keep third-party gateway sales separate so they do not inflate this batch.',
-      'Sum Net for the selected payout in its payment currency and check adjustments against the payout detail.',
-      'Create a worksheet with gross receipts, refunds, adjustments and processing costs. Compare the remaining clearing balance with unsettled payments.',
+      'Sum Net on activity rows only for the selected payout in its payment currency and check adjustments against the payout detail.',
+      'Select QuickBooks Online and check the account names for receipts, refunds, adjustments and fees. Compare the remaining clearing balance with unsettled payments.',
     ],
     faq: [
       [
         'Can I parse Shopify payout transactions here?',
-        "Prepare the journal manually. Load the bank's deposit CSV in Bank Formats to convert the cash side.",
+        'Yes. Open Settlement journals and load the Shopify Payments Payout Transactions CSV. Use the Summary CSV instead if you only need payout totals.',
       ],
       [
         'Why does Order repeat in the payout?',
@@ -488,7 +486,6 @@ const settlement: Guide[] = [
         'Use the Currency next to Net and check the receiving account. Store prices may use a different currency.',
       ],
     ],
-    manual: true,
   },
   {
     slug: 'etsy-statement-to-quickbooks',
@@ -569,16 +566,16 @@ const settlement: Guide[] = [
   },
   {
     slug: 'paypal-settlement-to-xero',
-    title: 'PayPal Settlement to Xero | Mapping Guide',
+    title: 'PayPal Settlement to Xero Manual Journal CSV',
     description:
-      'Plan PayPal settlement entries for Xero with a clearing account per currency. Separate transfers, service fees and refunds before checking the ending balance.',
+      'Convert PayPal activity into entries for Xero with a clearing account per currency. Separate transfers, service fees and refunds before checking the ending balance.',
     summary:
       'Reconcile a PayPal Activity Download CSV to Xero by wallet currency. Pair exchanges and withdrawals before matching the receiving bank statement.',
     headers: [
       {
         source: 'Date / Name',
         target: '*Date / Description',
-        note: 'Record the activity date and counterparty on the manual journal.',
+        note: 'Check the journal date against the first included activity and look for the payer in Description.',
       },
       {
         source: 'Type / Status',
@@ -602,8 +599,8 @@ const settlement: Guide[] = [
       },
       {
         source: 'Transaction ID',
-        target: '*Narration',
-        note: 'Keep the PayPal reference with each grouped entry.',
+        target: 'Description',
+        note: 'Find the PayPal reference alongside the activity type on each line.',
       },
     ],
     errors: [
@@ -624,25 +621,191 @@ const settlement: Guide[] = [
       },
     ],
     steps: [
-      'Filter the activity download to completed payments. Pair any conversion legs by reference and separate balances by currency.',
+      'Load the Activity Download CSV in Settlement journals. Check the completed and settled movements. Pair any conversion legs by reference and separate balances by currency.',
       'Tie opening wallet balance plus signed Net movements to the closing balance before allocating any bank receipt.',
-      'Use a worksheet with gross, fee and net for each payment. Match withdrawals to bank deposits and carry forward any amount left in the wallet.',
+      'Choose Xero and verify the clearing code and No Tax on the exported lines. Match withdrawals to bank deposits and carry forward any amount left in the wallet.',
     ],
     faq: [
       [
         'Can I upload PayPal Activity as a Xero journal?',
-        "Build the journal manually. For bank matching, convert the bank's payout CSV to Xero Bank CSV.",
+        'Convert the Activity Download in Settlement journals first. Import the resulting Xero Manual Journal CSV after checking that Amount sums to zero.',
       ],
       [
         'What if one withdrawal covers several receipts?',
-        'Reconcile the wallet first. Match the withdrawal total to the bank and retain the receipt IDs in the worksheet.',
+        'Reconcile the wallet first. Match the withdrawal total to the bank and retain the receipt IDs in the journal descriptions.',
       ],
       [
         'Where does the payer name go on a bank import?',
         'Use Payee when present on the bank record. A manual journal can carry the same name in Description.',
       ],
     ],
-    manual: true,
+  },
+  {
+    slug: 'paypal-to-quickbooks-journal-csv',
+    title: 'PayPal Activity to QuickBooks Online Journal CSV',
+    description:
+      'Convert PayPal Activity Download rows into QuickBooks journal entries. Check wallet movements, refund fee credits and currency conversions down to the cent.',
+    summary:
+      'A 100.00 payment with a -3.20 fee adds 96.80 to the PayPal wallet. In QuickBooks, look for a 100.00 sales credit against debits of 3.20 to fees and 96.80 to PayPal clearing.',
+    headers: [
+      {
+        source: 'Date / Transaction ID',
+        target: 'Journal Date / Description',
+        note: 'Check the first included date for the batch. Trace individual lines by the ID in Description.',
+      },
+      {
+        source: 'Type / Status',
+        target: 'Account',
+        note: 'Distinguish a completed payment from a refund or a withdrawal to your bank.',
+      },
+      {
+        source: 'Balance Impact',
+        target: 'Inclusion check',
+        note: 'Memo rows do not move cash. Compare Debit and Credit rows with the wallet history.',
+      },
+      {
+        source: 'Currency',
+        target: 'Clearing currency',
+        note: 'Reconcile each wallet in its own units before selecting the QuickBooks accounts.',
+      },
+      {
+        source: 'Gross / Fee',
+        target: 'Debits / Credits',
+        note: 'Add the signed fee to gross. A positive fee on a refund credits processing expense.',
+      },
+      {
+        source: 'Net',
+        target: 'PayPal clearing',
+        note: 'Positive Net debits the wallet. A negative movement credits it.',
+      },
+    ],
+    steps: [
+      'Export Activity Download for a closed period. Save opening and closing balances by currency and check for overlap with the last imported Transaction ID.',
+      'Load the CSV and review skipped rows. Trace one payment from authorization to completion and verify Gross plus Fee equals Net.',
+      'Compare opening balance plus signed Net with the closing wallet balance. Match withdrawals to bank receipts separately.',
+      'Choose QuickBooks Online, map the accounts and compare total Debits with total Credits for each Journal No before importing the Journal Entry CSV.',
+    ],
+    errors: [
+      {
+        error: 'Gross sales exceed completed payments',
+        cause:
+          'An Authorization with Memo balance impact or Pending status was counted alongside its capture.',
+        fix: 'Follow the reference to the balance-changing payment. Exclude non-posting events from the sales subtotal.',
+      },
+      {
+        error: 'A foreign sale appears twice',
+        cause: 'General Currency Conversion was counted as another receipt.',
+        fix: 'Pair the two exchange legs by reference. Check that the foreign wallet offsets before using the home currency leg.',
+      },
+      {
+        error: 'A refund increases fee expense',
+        cause: 'A returned fee lost its positive sign.',
+        fix: 'For Gross -40.00 and Fee +1.20, check for a 40.00 refund debit, 1.20 fee credit and 38.80 clearing credit.',
+      },
+      {
+        error: 'QBO rejects an unbalanced journal',
+        cause:
+          'Editing rounded amounts or dropping a clearing line left a cent difference.',
+        fix: 'Sum both columns in cents by journal number. Restore the original precision and export the complete entry again.',
+      },
+    ],
+    faq: [
+      [
+        'Does a PayPal withdrawal reduce gross sales?',
+        'No. It moves value from the wallet to the bank. Match the transfer with the bank deposit using its reference.',
+      ],
+      [
+        'Why is the PayPal ID missing from Journal No?',
+        'The batch shares one journal number. Search Description for the individual Transaction ID.',
+      ],
+      [
+        'How do I verify a refund with no fee credit?',
+        'Compare Gross with Net on the refund row. If they agree and Fee is zero, leave the original processing cost in place.',
+      ],
+    ],
+  },
+  {
+    slug: 'shopify-payouts-to-xero-csv',
+    title: 'Shopify Payments Payouts to Xero Manual Journal CSV',
+    description:
+      'Reconcile Shopify Payments detail or summary exports to Xero. Check reserves, failed transfers, No Tax and the balance of each journal file.',
+    summary:
+      'Choose the Payout Transactions CSV to investigate individual orders or the Payouts Summary CSV to post batch totals. Use the other report as a cross-check so each payout enters Xero once.',
+    headers: [
+      {
+        source: 'Transaction Date / Type / Order',
+        target: 'Description and order audit',
+        note: 'Match a charge and a later refund by Order. Use Transaction Date to explain the gap between sale and payout.',
+      },
+      {
+        source: 'Amount / Fee / Net',
+        target: 'Amount',
+        note: 'A charge of 80 with a fee of 2 gives -80 for sales, +2 for fees and +78 for Shopify clearing.',
+      },
+      {
+        source: 'Payout Date / Currency',
+        target: '*Date and currency check',
+        note: 'Keep Currency in either file. Load one payout at a time and verify the date in DD/MM/YYYY.',
+      },
+      {
+        source: 'Status / Total',
+        target: 'Deposit check',
+        note: 'Match the paid summary Total to the bank and the sum of eligible transaction Net values.',
+      },
+      {
+        source: 'Charges / Refunds / Adjustments',
+        target: '*AccountCode',
+        note: 'Use separate ledger codes for gross receipts, returns and adjustments. Subtract refunds once.',
+      },
+      {
+        source: 'Reserved Funds / Fees',
+        target: 'Reserve and fee codes',
+        note: 'Track withheld amounts and releases against a reserve ledger. Keep processing costs separate.',
+      },
+    ],
+    steps: [
+      'Select a paid payout and record its ID, date and currency. For detail, subtotal charge and refund rows with adjustments and fees.',
+      'Check the summary arithmetic. Charges of 200 less refunds of 30, fees of 5 and a reserve hold of 10 leave 155 to clear if adjustments are zero.',
+      'Select Xero Manual Journal and verify the Shopify clearing code. Check each numbered CSV for a zero Amount sum and No Tax on every line.',
+      'Import each part once. Allocate the bank receipt to the same clearing account and investigate any remainder by payout ID.',
+    ],
+    errors: [
+      {
+        error: 'Payout activity cancels out or doubles',
+        cause: 'A payout row was added to the charge and refund detail.',
+        fix: 'Use the transfer as a control total. LocalLedger posts the activity and flags a mismatch with the transfer magnitude.',
+      },
+      {
+        error: 'Xero rejects a blank *TaxRate',
+        cause: 'A spreadsheet cleared the text value on one or more rows.',
+        fix: 'Restore No Tax in every *TaxRate cell, including clearing lines.',
+      },
+      {
+        error: 'The import exceeds 300 rows',
+        cause: 'Several numbered exports were joined together.',
+        fix: 'LocalLedger splits the journal into balanced files of at most 300 rows. Import them separately and check that split clearing lines cancel.',
+      },
+      {
+        error: 'The expected deposit is missing or short',
+        cause:
+          'A failed or canceled payout was included in the forecast, or Reserved Funds reduced the transfer.',
+        fix: 'Check skipped statuses and trace any replacement payout. Compare holds with later reserve releases.',
+      },
+    ],
+    faq: [
+      [
+        'Which Shopify export retains order numbers in Xero?',
+        'Payout Transactions carries Order into the line description. Summary groups the payout components without order references.',
+      ],
+      [
+        'Can a reserve release make a payout larger than current charges?',
+        'Yes. Trace the positive Reserved Funds movement to a prior hold and reconcile the change in the reserve ledger.',
+      ],
+      [
+        'Why does a Friday order appear in a Monday journal?',
+        'The journal uses Payout Date when present. Check the order activity date in the detail report for the sales cutoff.',
+      ],
+    ],
   },
 ]
 const bank: Guide[] = [
@@ -1375,6 +1538,165 @@ const bank: Guide[] = [
     ],
     comparison: true,
   },
+  {
+    slug: 'citi-statement-to-csv',
+    title: 'Citi Credit Card Statement to CSV | Credits and Purchases',
+    description:
+      'Map Citi card CSV columns or extract a selectable PDF. Check negative credits, authorized user details and sale dates against the statement.',
+    summary:
+      'Start with a known Citi card payment. A Credit of -200.00 should appear as +200.00 in the signed bank CSV, while a purchase in Debit should reduce the signed total.',
+    headers: [
+      {
+        source: 'Status / Date',
+        target: 'Period check / Date',
+        note: 'Select cleared rows for the billing cycle. Review pending items separately.',
+      },
+      {
+        source: 'Description / Member Name',
+        target: 'Description',
+        note: 'Use the optional Member Name to trace authorized user spending in the source. Keep the merchant as Description.',
+      },
+      {
+        source: 'Debit / Credit',
+        target: 'Amount',
+        note: 'Use the negative magnitude of Debit and positive magnitude of Credit, even when the source already includes a minus sign.',
+      },
+      {
+        source: 'Sale Date / Post Date',
+        target: 'PDF transaction date',
+        note: 'The first date identifies the purchase. The posting date explains which billing cycle includes it.',
+      },
+      {
+        source: 'Payments, Credits and Adjustments',
+        target: 'Payments and returns',
+        note: 'Check unsigned payments as positive amounts and inspect explicit signs on corrections.',
+      },
+      {
+        source: 'Standard Purchases / Fees Charged',
+        target: 'Spending and costs',
+        note: 'Compare purchases and fees separately. Look for a CR marker on a merchant return.',
+      },
+    ],
+    steps: [
+      'Open the card CSV in Bank Formats. For a statement with selectable text, use PDF statements and locate each section heading before comparing the preview.',
+      'Find one payment and one purchase for each cardholder. Compare the merchant, date and amount against the original column labels.',
+      'Reconcile the balance owed. Subtract the signed CSV sum from the previous balance and compare with the new balance, including any interest charged.',
+    ],
+    errors: [
+      {
+        error: 'A payment appears as more debt',
+        cause:
+          'A generic conversion negated a negative Credit a second time during the balance calculation.',
+        fix: 'Normalize Credit to a positive amount once. A 45 purchase and a 200 payment should sum to +155.',
+      },
+      {
+        error: 'A cardholder name appears in a money column',
+        cause:
+          'An Authorized User export added Member Name and shifted columns in a fixed-position template.',
+        fix: 'Keep the header row and match Debit and Credit by name. Check the first row for each member.',
+      },
+      {
+        error: 'The last purchase seems missing',
+        cause:
+          'Sale Date falls inside the period but Post Date falls in the next cycle.',
+        fix: 'Search the next PDF by merchant and amount before adding a missing transaction.',
+      },
+    ],
+    faq: [
+      [
+        'Should I filter Citi payments by Member Name?',
+        'Check account-level payments first. A blank member field can still represent a payment against the shared balance.',
+      ],
+      [
+        'How do I separate a Citi fee from a purchase at the same amount?',
+        'Check Fees Charged for the fee and Standard Purchases for the merchant. Compare dates and labels before deleting either row.',
+      ],
+      [
+        'What does CR beside a Citi merchant amount mean?',
+        'It identifies a credit. Confirm the return increases the signed CSV total even if printed among purchases.',
+      ],
+    ],
+  },
+  {
+    slug: 'capital-one-statement-to-csv',
+    title: 'Capital One Statement to CSV | Credit Card and 360',
+    description:
+      'Convert Capital One card and 360 Checking or Savings activity to signed CSV. Verify transaction types, posted dates and December purchases on January PDFs.',
+    summary:
+      'Identify the Capital One layout by its money columns. Card exports separate Debit and Credit. A 360 account can put both directions in Transaction Amount and leave the sign to Transaction Type.',
+    headers: [
+      {
+        source: 'Transaction Date / Posted Date',
+        target: 'Date',
+        note: 'Card CSV uses Transaction Date first and falls back to Posted Date when blank. Compare posting dates at the cutoff.',
+      },
+      {
+        source: 'Card No. / Description / Category',
+        target: 'Merchant and card check',
+        note: 'Keep Description as the merchant. Use Card No. and Category in the original file to investigate similar purchases.',
+      },
+      {
+        source: 'Debit / Credit',
+        target: 'Card Amount',
+        note: 'Check a purchase as negative and a card payment as positive.',
+      },
+      {
+        source: 'Account Number / Transaction Description / Transaction Date',
+        target: '360 account, Description and Date',
+        note: 'Separate Checking from Savings by Account Number before comparing the two sides of a transfer.',
+      },
+      {
+        source: 'Transaction Type / Transaction Amount / Balance',
+        target: '360 Amount and Balance',
+        note: 'For unsigned amounts, Debit subtracts and Credit adds. Compare the result with the running Balance.',
+      },
+      {
+        source: 'PDF Transactions / Payments, Credits and Adjustments / Fees',
+        target: 'Date, Description and Amount',
+        note: 'Check paired month names and day numbers. A return printed as $3.99CR should read +3.99.',
+      },
+    ],
+    steps: [
+      'Choose one account and statement period. Load its CSV in Bank Formats or open PDF statements for a text-layer statement.',
+      'For 360, read rows in posting order. From 100.00, a Debit of 22.19 leaves 77.81. A Credit of 500.00 then brings the balance to 577.81.',
+      'For cards, check the last December purchase against its January posting date. Compare payments, transactions and fees to their printed subtotals.',
+      'Before combining months, check overlapping exports using the account, merchant, amount and both dates.',
+    ],
+    errors: [
+      {
+        error: 'Every 360 transaction increases cash',
+        cause:
+          'The amount column contains unsigned values and the direction was lost.',
+        fix: 'Retain Transaction Type and confirm that a Debit reduces the previous balance by the displayed amount.',
+      },
+      {
+        error: 'One card charge appears on two dates',
+        cause:
+          'An earlier import used Posted Date and the new file uses Transaction Date.',
+        fix: 'Match Card No., Description and amount across both dates and keep one copy of the charge.',
+      },
+      {
+        error: 'A December purchase lands eleven months ahead',
+        cause:
+          'The January closing year was applied to every short date on the PDF.',
+        fix: 'Keep the statement period visible. On a Dec 2025 to Jan 2026 statement, verify Dec 31 Jan 2 as a 2025 purchase posted in 2026.',
+      },
+    ],
+    faq: [
+      [
+        'How do I check a transfer between two 360 accounts?',
+        'Match the checking Debit to the savings Credit of the same magnitude. Reconcile each account against its own balance.',
+      ],
+      [
+        'Is Capital One Category the merchant name?',
+        'Category groups purchases such as dining. Use Description to distinguish individual merchants within that group.',
+      ],
+      [
+        'Should Minimum Payment Due become a CSV debit?',
+        'It is a statement summary figure. Look for the actual payment under payments and credits once it posts.',
+      ],
+    ],
+  },
 ]
 const pdf: Guide[] = [
   {
@@ -1653,6 +1975,89 @@ const pdf: Guide[] = [
       [
         'Which BofA figure should match the final CSV balance?',
         'Use the ending statement balance for the same account and period. Available funds may include pending items.',
+      ],
+    ],
+  },
+  {
+    slug: 'bank-of-america-pdf-to-csv',
+    title: 'Bank of America PDF to CSV | Checking and Credit Cards',
+    description:
+      'Extract Bank of America checking and card PDFs to CSV. Verify unsigned withdrawals, wrapped merchant names and dates on statements spanning two years.',
+    summary:
+      'Reconcile Bank of America checking statements section by section. On a credit card statement, follow the two dates across each line before deciding where the merchant name starts.',
+    headers: [
+      {
+        source: 'Deposits and other additions',
+        target: 'Positive Amount',
+        note: 'Sum dated receipts and compare with the printed additions total.',
+      },
+      {
+        source: 'Withdrawals and other subtractions',
+        target: 'Negative Amount',
+        note: 'An unsigned 45.00 withdrawal belongs in the CSV as -45.00.',
+      },
+      {
+        source: 'Checks / Service fees',
+        target: 'Description and Amount',
+        note: 'Retain check numbers and deduct each separately listed check or fee once.',
+      },
+      {
+        source: 'Trans Date / Post Date',
+        target: 'Card Date',
+        note: 'Use the first date for the purchase. Check the second for posting delays across month end.',
+      },
+      {
+        source: 'Merchant and continuation lines',
+        target: 'Description',
+        note: 'Read the city, card suffix or reference under the merchant as part of the same transaction.',
+      },
+      {
+        source: 'CSV Date / Description / Amount / Running Bal.',
+        target: 'Bank Formats cross-check',
+        note: 'Skip the BofA Summary Amt. block above the transaction header. Compare the final running balance with the statement close.',
+      },
+    ],
+    steps: [
+      'Select and copy one dated row to confirm the PDF has a text layer. Load the complete statement with its period and section headings intact.',
+      'For Dec 18, 2025 through Jan 17, 2026, verify that 12/31 resolves to 2025 and 01/02 to 2026. Check the first entry after each page break.',
+      'Compare the count and sum of dated rows with each section subtotal. For checking, add signed movements to the opening balance and compare with the closing balance.',
+      'For a card, check a payment and a purchase against the two date columns. Inspect wrapped descriptions before exporting the CSV.',
+    ],
+    errors: [
+      {
+        error: 'No rows appear in the preview',
+        cause: 'The scanned image PDF has no selectable text layer.',
+        fix: 'Download the original electronic statement or open the bank activity CSV in Bank Formats.',
+      },
+      {
+        error: 'Withdrawals increase the balance',
+        cause:
+          'Copying unsigned amounts removed the section heading that supplied the sign.',
+        fix: 'Reload the original PDF and compare the first withdrawal with the signed bank CSV.',
+      },
+      {
+        error: 'A section sum is exactly doubled',
+        cause: 'A page summary or total was imported as another transaction.',
+        fix: 'Count dated entries only. Exclude totals and carried balances before checking the section again.',
+      },
+      {
+        error: 'The merchant name loses its first characters',
+        cause: 'A date reader treated 24/7 or 1/15 as another date.',
+        fix: 'Compare the line with the printed column positions. Keep 24/7 FITNESS and 1/15 MARKET together with their continuation lines.',
+      },
+    ],
+    faq: [
+      [
+        'Why are Bank of America checking dates out of order?',
+        'The statement can group additions, withdrawals and checks separately. Verify each group before sorting the combined CSV.',
+      ],
+      [
+        'Where should a CARD reference on the next line go?',
+        'Append it to the preceding merchant description when it has no separate date and amount. Check that the row count stays unchanged.',
+      ],
+      [
+        'Where does the BofA activity table begin in a CSV?',
+        'Look below the opening and closing summary for Date, Description, Amount and Running Bal. Start the transaction review there.',
       ],
     ],
   },

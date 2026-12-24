@@ -27,9 +27,9 @@ it('credits Aiotfy in the shared footer', () => {
   expect(footer).toContain('by Aiotfy')
 })
 
-it('publishes all 25 original canonical routes', () => {
+it('publishes all 30 canonical routes', () => {
   const origin = 'https://localledger.aiotfy.com/'
-  expect(urls).toHaveLength(25)
+  expect(urls).toHaveLength(30)
   expect(urls.every((url) => url.startsWith(origin))).toBe(true)
   expect(sitemap().map((entry) => entry.url)).toEqual(urls)
   expect(urls.map((url) => url.slice(origin.length)).sort()).toEqual(
@@ -43,6 +43,11 @@ it('publishes all 25 original canonical routes', () => {
       'shopify-payouts-to-quickbooks/',
       'etsy-statement-to-quickbooks/',
       'paypal-settlement-to-xero/',
+      'paypal-to-quickbooks-journal-csv/',
+      'shopify-payouts-to-xero-csv/',
+      'bank-of-america-pdf-to-csv/',
+      'citi-statement-to-csv/',
+      'capital-one-statement-to-csv/',
       'csv-to-qbo/',
       'csv-to-ofx/',
       'ofx-to-csv/',
@@ -63,14 +68,14 @@ it('publishes all 25 original canonical routes', () => {
   )
 })
 
-it('provides distinct metadata and questions across 24 guides', () => {
-  expect(guides).toHaveLength(24)
+it('provides distinct metadata and questions across 29 guides', () => {
+  expect(guides).toHaveLength(29)
   for (const key of ['slug', 'title', 'description', 'summary'] as const)
-    expect(new Set(guides.map((g) => g[key])).size).toBe(24)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(29)
   const sets = guides.map((g) =>
     g.faq.map(([q]) => q.trim().toLowerCase()).sort(),
   )
-  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(24)
+  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(29)
   const questions = sets.flat()
   expect(new Set(questions).size).toBe(questions.length)
 })

@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
 
 const monetaryHeader =
-  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|running bal\.?|gross|fees?|net|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
+  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|running bal\.?|gross|total|charges|refunds|adjustments|reserved funds|disputes|fees?|net|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
 const integerPart = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/
 
 // Keep one path per split count, marking ties instead of guessing.

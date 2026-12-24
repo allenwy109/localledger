@@ -27,11 +27,11 @@ export default function Home() {
         <h2 id="coverage">What you can reconcile</h2>
         <div className="grid md:grid-cols-3 gap-6 mt-6">
           <div>
-            <h3>Amazon and Stripe</h3>
+            <h3>Settlement reports</h3>
             <p>
-              Separate Amazon refund tax, refund shipping, chargebacks, A-to-z
-              Guarantee claims and liquidation proceeds and fees. Trace Stripe
-              fees and refunds through clearing.
+              Separate Amazon refund tax and shipping from sales. Trace Stripe
+              fees and PayPal refunds through clearing. Match Shopify Payouts
+              to bank deposits after fees and reserves.
             </p>
           </div>
           <div>
@@ -45,9 +45,9 @@ export default function Home() {
           <div>
             <h3>Bank statements</h3>
             <p>
-              Read Chase, headerless Wells Fargo and Bank of America (BofA) CSV
-              files. Merge multi-line PDF descriptions and check European dates
-              in DD/MM/YYYY or DD.MM.YYYY format.
+              Read CSVs from Chase, Wells Fargo (headerless), Bank of America,
+              Citi and Capital One. Check wrapped descriptions and date formats
+              in US and European PDF statements.
             </p>
           </div>
         </div>

@@ -177,18 +177,18 @@ it('does nothing outside the browser', async () => {
   await init()
   expect(track('page_view')).toBeUndefined()
 })
-it('defines 24 unique guides with clean text', () => {
+it('defines 29 unique guides with clean text', () => {
   for (const key of ['slug', 'title', 'description'] as const)
-    expect(new Set(guides.map((g) => g[key])).size).toBe(24)
-  expect(guides).toHaveLength(24)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(29)
+  expect(guides).toHaveLength(29)
   expect(guides.every((g) => g.faq.length >= 3 && g.title.length < 65)).toBe(
     true,
   )
   expect(JSON.stringify(guides)).not.toMatch(/[\u2013\u2014]|tri[a]l/i)
 })
-it('exports 25 canonical locations', () => {
+it('exports 30 canonical locations', () => {
   const list = sitemap()
-  expect(list).toHaveLength(25)
+  expect(list).toHaveLength(30)
   expect(
     list.every(({ url }) => url.startsWith(base) && url.endsWith('/')),
   ).toBe(true)

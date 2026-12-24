@@ -22,7 +22,7 @@ import {
   exportXeroBatches,
   journalBlocked,
 } from '../lib/journal'
-import { amazon, stripe, bankSample } from '../lib/samples'
+import { amazon, stripe, paypal, shopify, bankSample } from '../lib/samples'
 import {
   bankCsvCurrency,
   columns,
@@ -40,15 +40,21 @@ import {
 import { extract } from '../lib/pdf'
 import { track } from '../lib/telemetry'
 import { readLicense } from '../lib/license'
+const settlementSamples: Record<string, string> = {
+  'Amazon V2': amazon,
+  Stripe: stripe,
+  'PayPal Activity': paypal,
+  'Shopify Payouts': shopify,
+}
 const tabs = [
   {
     id: 'settlement',
     label: 'Settlements',
     icon: ReceiptText,
     title: 'Settlement to journal entries',
-    text: 'Turn Amazon and Stripe reports into journal entries for QuickBooks Online, Xero, SaasAnt or Transaction Pro.',
+    text: 'Turn Amazon, Stripe, PayPal and Shopify reports into journal entries for QuickBooks Online, Xero, SaasAnt or Transaction Pro.',
     accept: '.csv,.tsv,.txt',
-    samples: ['Amazon V2', 'Stripe'],
+    samples: Object.keys(settlementSamples),
   },
   {
     id: 'bank',
@@ -221,9 +227,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
         const text = file
           ? await file.text()
           : settlement
-            ? sample === 'Stripe'
-              ? stripe
-              : amazon
+            ? settlementSamples[sample]
             : serialize(bankSample, sample)
         if (settlement) {
           const result = journal(text)
@@ -329,7 +333,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
             </h3>
             <p>
               {settlement
-                ? 'Amazon Flat File V2 (TSV, CSV) or Stripe CSV'
+                ? 'Amazon V2 (TSV or CSV), Stripe, PayPal Activity or Shopify Payouts CSV'
                 : bank
                   ? 'CSV, OFX, QBO, MT940 or CAMT.053 XML'
                   : 'Select a PDF with selectable text'}
@@ -366,6 +370,11 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
               Clear
             </button>
           </div>
+          {j?.notices.map((message) => (
+            <p key={message} role="status">
+              {message}
+            </p>
+          ))}
           {transactions.notice && <p role="status">{transactions.notice}</p>}
           {blocked && (
             <section role="alert" className="bad validation">
@@ -612,8 +621,8 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
             <p>
               {partial && j ? (
                 <>
-                  <strong>Free preview only.</strong> The first 10 lines may not
-                  balance. Do not import this partial journal.
+                  <strong>Free preview only.</strong> Includes up to 10 lines.
+                  Do not import this partial journal.
                 </>
               ) : (
                 'Free exports include up to 10 ' + (j ? 'lines.' : 'rows.')
@@ -676,7 +685,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
       {settlement && (
         <div className="road">
           <ArrowRightLeft size={16} />
-          Manual mapping guides
+          Settlement guides
           <a href="/shopify-payouts-to-quickbooks/">Shopify</a>
           <a href="/etsy-statement-to-quickbooks/">Etsy</a>
           <a href="/paypal-settlement-to-xero/">PayPal</a>

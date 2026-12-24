@@ -25,10 +25,10 @@ export default async function Guide(p: Props) {
       <p>{g.summary}</p>
       {g.manual && (
         <p className="manual-note">
-          Automated settlement parsing supports Amazon Flat File V2 and Stripe
-          balance exports. Use this mapping to prepare the journal manually.
-          Bank Formats can convert your bank payout CSV now to QBO, OFX, Xero
-          Bank CSV or SaasAnt CSV.
+          Automated settlement parsing supports Amazon Flat File V2, Stripe
+          balance exports, PayPal activity CSVs, and Shopify Payouts CSVs. Use
+          this mapping to prepare the journal manually. Bank Formats can convert
+          your bank payout CSV now to QBO, OFX, Xero Bank CSV or SaasAnt CSV.
         </p>
       )}
       {g.slug === 'one-time-vs-subscription-bookkeeping-tools' ? (
@@ -84,7 +84,7 @@ export default async function Guide(p: Props) {
           </li>
         ))}
       </ul>
-      <FAQ questions={g.faq} />
+      <FAQ questions={g.faq} slug={g.slug} />
       <h2>Related guides</h2>
       {guides
         .filter((other) => g !== other && g.module === other.module)
