@@ -1,0 +1,592 @@
+'use client'
+import { useEffect, useState, useRef } from 'react'
+import {
+  ArrowRightLeft,
+  CloudOff,
+  FileText,
+  Landmark,
+  Upload,
+  Download,
+  LockKeyhole,
+  FileSpreadsheet,
+  CheckCircle2,
+  X,
+  ReceiptText,
+  ChevronDown,
+} from 'lucide-react'
+import { readCSV } from '../lib/common'
+import { journal, defaults, exportJournal } from '../lib/journal'
+import { amazon, stripe, bankSample } from '../lib/samples'
+import {
+  columns,
+  formats,
+  parseBank,
+  serialize,
+  Tx,
+  detect,
+  mapped,
+  Mapping,
+} from '../lib/bank'
+import { extract } from '../lib/pdf'
+import { track } from '../lib/telemetry'
+import { readLicense } from '../lib/license'
+const tabs = [
+  {
+    id: 'settlement',
+    label: 'Settlements',
+    icon: ReceiptText,
+    title: 'Settlement to journal entries',
+    text: 'Turn Amazon and Stripe reports into QuickBooks Online or Xero journal entries.',
+    accept: '.csv,.tsv,.txt',
+    samples: ['Amazon V2', 'Stripe'],
+  },
+  {
+    id: 'bank',
+    label: 'Bank formats',
+    icon: Landmark,
+    title: 'Bank statement converter',
+    text: 'Convert between CSV, OFX, QBO, MT940 and CAMT.053. Full exports are free.',
+    accept: '.csv,.tsv,.ofx,.qbo,.mt940,.sta,.txt,.xml,.053',
+    samples: formats,
+  },
+  {
+    id: 'pdf',
+    label: 'PDF statements',
+    icon: FileText,
+    title: 'PDF to CSV or QBO',
+    text: 'Text-based PDFs only (no scanned image OCR)',
+    accept: '.pdf',
+    samples: ['Try Sample PDF'],
+  },
+]
+const decimal = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+function Amount({ value }: { value?: number }) {
+  return (
+    <td className={value !== undefined && value < 0 ? 'negative' : ''}>
+      {value === undefined
+        ? ''
+        : Number.isFinite(value)
+          ? decimal.format(value || 0)
+          : 'Check amount'}
+    </td>
+  )
+}
+function save(data: string, extension: string, preview = false) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    new Blob([data], { type: 'application/octet-stream' }),
+  )
+  a.download = (preview ? 'localledger-preview.' : 'localledger.') + extension
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+export default function Converter() {
+  const [active, setActive] = useState(0)
+  useEffect(() => {
+    const sync = () => {
+      const i = tabs.findIndex((t) => '#' + t.id === location.hash)
+      if (i >= 0) {
+        setActive(i)
+        document.querySelector('#converter')?.scrollIntoView()
+      }
+    }
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  return (
+    <div id="converter">
+      <div className="workspace">
+        <div className="tabs">
+          {tabs.map(({ id, label, icon: Icon }, i) => (
+            <a
+              key={id}
+              href={'#' + id}
+              aria-current={active === i ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault()
+                history.pushState(null, '', '#' + id)
+                setActive(i)
+              }}
+            >
+              <Icon size={21} />
+              {label}
+            </a>
+          ))}
+        </div>
+        <Panel key={active} tab={tabs[active]} />
+      </div>
+      <div className="trust">
+        <LockKeyhole size={15} />
+        100% client-side
+        <span /> <CloudOff size={16} />
+        No file uploads
+        <span />
+        <CheckCircle2 size={15} />
+        No sign-up
+      </div>
+    </div>
+  )
+}
+function Panel({ tab }: { tab: (typeof tabs)[number] }) {
+  const module = tab.id,
+    bank = module === 'bank',
+    settlement = module === 'settlement'
+  const input = useRef<HTMLInputElement>(null)
+  const [drag, setDrag] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [name, setName] = useState('')
+  const [j, setJournal] = useState<ReturnType<typeof journal>>(),
+    [mapping, setMapping] = useState(defaults)
+  const [transactions, setTx] = useState<Tx[]>([]),
+    [source, setSource] = useState<ReturnType<typeof readCSV>>(),
+    [fields, setFields] = useState<Mapping>(),
+    [order, setOrder] = useState('auto')
+  const [unlocked, setUnlocked] = useState(bank),
+    [output, setOutput] = useState('CSV')
+  const [currency, setCurrency] = useState('USD'),
+    [account, setAccount] = useState(''),
+    [institution, setInstitution] = useState('')
+  useEffect(() => {
+    function refresh() {
+      setUnlocked(bank || !!readLicense()?.modules.includes(module))
+    }
+    refresh()
+    window.addEventListener('pageshow', refresh)
+    return () => window.removeEventListener('pageshow', refresh)
+  }, [module, bank])
+  const rows = source && fields ? mapped(source, fields, order) : transactions
+  const limit = unlocked ? Infinity : 10
+  const partial = (j?.lines.length ?? rows.length) > limit
+  function reset() {
+    setJournal(undefined)
+    setTx([])
+    setSource(undefined)
+    setError('')
+    setName('')
+    setOrder('auto')
+  }
+  async function load(file?: File, sample = '') {
+    if (busy || (!file && !sample)) return
+    reset()
+    setBusy(true)
+    if (sample) track('sample_try', { module })
+    try {
+      let format = 'PDF',
+        count = 0
+      if (module === 'pdf') {
+        const data = file
+          ? await file.arrayBuffer()
+          : await (
+              await fetch('/samples/sample-bank-statement.pdf')
+            ).arrayBuffer()
+        const list = await extract(data)
+        count = list.length
+        setTx(list)
+      } else {
+        const text = file
+          ? await file.text()
+          : settlement
+            ? sample === 'Stripe'
+              ? stripe
+              : amazon
+            : serialize(bankSample, sample)
+        if (settlement) {
+          const result = journal(text)
+          format = result.format
+          count = result.count
+          setJournal(result)
+        } else {
+          format = sample || detect(text)
+          if (format === 'CSV') {
+            const data = readCSV(text)
+            setSource(data)
+            setFields(columns(data.headers))
+            count = data.rows.length
+          } else {
+            const list = parseBank(text, format)
+            setTx(list)
+            count = list.length
+          }
+          setOutput(format === 'CSV' ? 'QBO' : 'CSV')
+        }
+      }
+      if (!count)
+        throw Error(
+          'No transaction rows found. Check the file format and dates.',
+        )
+      setName(file?.name || format + ' sample')
+      track('file_loaded', { module, format, rows: count })
+      track('convert_complete', { module, format })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read this file.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  function download(format: string) {
+    try {
+      setError('')
+      const data = j
+        ? exportJournal(j, mapping, format === 'Xero', limit)
+        : serialize(
+            rows.slice(0, limit),
+            format,
+            currency,
+            account || undefined,
+            institution || undefined,
+          )
+      save(
+        data,
+        j ? 'csv' : format === 'CAMT.053' ? 'xml' : format.toLowerCase(),
+        partial,
+      )
+      if (!unlocked || bank) track('export_free', { module, format })
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+  return (
+    <div className="panel">
+      <h2>{tab.title}</h2>
+      <p>{tab.text}</p>
+      <input
+        type="file"
+        hidden
+        accept={tab.accept}
+        ref={input}
+        onChange={(e) => {
+          load(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+      {!name ? (
+        <>
+          <div
+            className={'drop ' + (drag ? 'drag' : '')}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDrag(true)
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDrag(false)
+              load(e.dataTransfer.files[0])
+            }}
+          >
+            <div className="upload">
+              <Upload size={26} />
+            </div>
+            <h3>
+              {busy ? 'Reading locally...' : 'Drag and drop your file here'}
+            </h3>
+            <p>
+              {settlement
+                ? 'Amazon Flat File V2 (TSV, CSV) or Stripe CSV'
+                : bank
+                  ? 'CSV, OFX, QBO, MT940 or CAMT.053 XML'
+                  : 'Select a PDF with selectable text'}
+            </p>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => input.current?.click()}
+            >
+              Browse files
+            </button>
+          </div>
+          <div className="samples">
+            <span>Try a sample</span>
+            {tab.samples.map((s) => (
+              <button
+                className="secondary"
+                key={s}
+                disabled={busy}
+                onClick={() => load(undefined, s)}
+              >
+                <FileSpreadsheet size={16} />
+                {s}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="file">
+            <strong>{name}</strong>
+            <button className="secondary" onClick={reset}>
+              <X size={16} />
+              Clear
+            </button>
+          </div>
+          {j ? (
+            <>
+              <div className="flex gap-3 items-center flex-wrap mb-4">
+                <span className={j.balanced ? 'badge' : 'bad'}>
+                  {j.balanced ? (
+                    <>
+                      <CheckCircle2 size={16} />
+                      Balanced · Debits = Credits
+                    </>
+                  ) : (
+                    'Out of balance by ' +
+                    decimal.format(Math.abs(j.debit - j.credit) / 100) +
+                    '. See source rows below.'
+                  )}
+                </span>
+                <span className="mono">
+                  {j.id} · {j.date}
+                </span>{' '}
+                · {j.currency} · {j.lines.length} lines
+              </div>
+              {j.issues.map((msg, i) => (
+                <p className="bad" key={i}>
+                  {msg}
+                </p>
+              ))}
+              <details>
+                <summary>
+                  Account mapping <ChevronDown size={16} />
+                </summary>
+                <div className="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th>QBO account name</th>
+                        <th>Xero account code</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Array.from(new Set(j.lines.map((l) => l.account))).map(
+                        (k) => (
+                          <tr key={k}>
+                            <td>{k}</td>
+                            {mapping[k].map((v, i) => (
+                              <td key={i}>
+                                <input
+                                  className={i ? 'mono' : ''}
+                                  aria-label={k + (i ? ' Xero' : ' QBO')}
+                                  value={v}
+                                  onChange={(e) =>
+                                    setMapping({
+                                      ...mapping,
+                                      [k]: mapping[k].map((old, n) =>
+                                        i === n ? e.target.value : old,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+              <div className="scroll">
+                <table className="journal">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Debit</th>
+                      <th>Credit</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {j.lines.map((l, i) => (
+                      <tr
+                        key={i}
+                        className={
+                          l.issue || l.account === 'Other' ? 'bad' : ''
+                        }
+                      >
+                        <td>
+                          {l.issue
+                            ? l.issue + ' · '
+                            : l.account === 'Other'
+                              ? 'Unmapped · '
+                              : ''}
+                          {mapping[l.account][0]}
+                        </td>
+                        <Amount value={l.debit / 100} />
+                        <Amount value={l.credit / 100} />
+                        <td>{l.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th>Total</th>
+                      <th>{decimal.format(j.debit / 100)}</th>
+                      <th>{decimal.format(j.credit / 100)}</th>
+                      <th />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
+          ) : (
+            <>
+              {source && fields && (
+                <details open>
+                  <summary>CSV column mapping</summary>
+                  <div className="controls">
+                    {Object.entries(fields).map(([field, n]) => (
+                      <label key={field}>
+                        {field}
+                        <select
+                          value={n}
+                          onChange={(e) =>
+                            setFields({ ...fields, [field]: +e.target.value })
+                          }
+                        >
+                          <option value={-1}>None</option>
+                          {source.headers.map((h, i) => (
+                            <option key={i} value={i}>
+                              {h}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                    <label>
+                      Date order
+                      <select
+                        value={order}
+                        onChange={(e) => setOrder(e.target.value)}
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="mdy">MM/DD/YYYY</option>
+                        <option value="dmy">DD/MM/YYYY</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p>
+                    Set Amount to None to use separate debit and credit fields.
+                  </p>
+                </details>
+              )}
+              <h3>{rows.length} transactions</h3>
+              <div className="scroll">
+                <table className="transactions">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Description</th>
+                      <th>Amount</th>
+                      <th>Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((t, i) => (
+                      <tr
+                        key={i}
+                        className={!t.date || !isFinite(t.amount) ? 'bad' : ''}
+                      >
+                        <td className="mono">{t.date || 'Check date'}</td>
+                        <td>{t.description}</td>
+                        <Amount value={t.amount} />
+                        <Amount value={t.balance} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="controls">
+                <label>
+                  Output format
+                  <select
+                    value={output}
+                    onChange={(e) => setOutput(e.target.value)}
+                  >
+                    {(bank ? formats : ['CSV', 'QBO']).map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </select>
+                </label>
+                {output !== 'CSV' && (
+                  <>
+                    <label>
+                      Currency
+                      <input
+                        value={currency}
+                        maxLength={3}
+                        onChange={(e) =>
+                          setCurrency(e.target.value.toUpperCase())
+                        }
+                      />
+                    </label>
+                    <label>
+                      Account ID
+                      <input
+                        className="mono"
+                        value={account}
+                        placeholder="00000000"
+                        onChange={(e) => setAccount(e.target.value)}
+                      />
+                    </label>
+                    {['QBO', 'OFX'].includes(output) && (
+                      <label>
+                        Institution ID
+                        <input
+                          className="mono"
+                          value={institution}
+                          placeholder="000000000"
+                          onChange={(e) => setInstitution(e.target.value)}
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          {!unlocked && (
+            <p>
+              {partial && j ? (
+                <>
+                  <strong>Free preview only.</strong> The first 10 lines may not
+                  balance. Do not import this partial journal.
+                </>
+              ) : (
+                'Free exports include up to 10 ' + (j ? 'lines.' : 'rows.')
+              )}{' '}
+              <a href="#pricing">Unlock full exports</a>
+            </p>
+          )}
+          <div className="flex gap-3 flex-wrap mt-4">
+            {(j ? ['QBO', 'Xero'] : [output]).map((f) => (
+              <button className="primary" key={f} onClick={() => download(f)}>
+                <Download size={17} />
+                {partial && j ? 'Preview' : 'Export'}{' '}
+                {j ? (f === 'QBO' ? 'QuickBooks CSV' : 'Xero CSV') : f}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="bad">
+          {error}
+        </p>
+      )}
+      {settlement && (
+        <div className="road">
+          <ArrowRightLeft size={16} />
+          Coming soon <span>Shopify</span>
+          <span>Etsy</span>
+          <span>PayPal</span>
+        </div>
+      )}
+    </div>
+  )
+}

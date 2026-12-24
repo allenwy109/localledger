@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+SPEC.md
+CODEX_PROMPT.md
+public/pdf.worker.min.mjs
+*.tsbuildinfo
+public/inter.woff2
+public/inter-license.txt
+design-ref/
