@@ -13,7 +13,18 @@ export function Pricing(){
  function checkout(tier:string){
  const single=tier==='single'
  const url=single?process.env.NEXT_PUBLIC_STRIPE_LINK_SINGLE:process.env.NEXT_PUBLIC_STRIPE_LINK_ALL
- return <a className="primary" onClick={()=>{track('checkout_start',{tier});if(single)localStorage.setItem('chosen_module',module)}} href={url||'/unlock/?tier='+tier+(single?'&module='+module:'')+'&simulated=1'}>{url?'Stripe Test Mode checkout':'Test Mode checkout (simulated)'}</a>
+ function start(){
+   track('checkout_start',{tier})
+   if(single)localStorage.setItem('chosen_module',module)
+ }
+ if(url)return <a className="primary" onClick={start} href={url}>Unlock via Stripe Test Mode</a>
+ function preview(){
+   start()
+   const params=new URLSearchParams({tier,simulated:'1'})
+   if(single)params.set('module',module)
+   location.assign('/unlock/?'+params)
+ }
+ return <button className="primary" onClick={preview}>Unlock Early Access Preview</button>
  }
  return <section id="pricing" ref={ref}><h2>Simple, one-time pricing</h2><p>Full previews are always free. Passes are stored in this browser.</p>
  <div className="grid md:grid-cols-3 gap-4 mt-6">

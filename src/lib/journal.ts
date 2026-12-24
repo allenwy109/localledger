@@ -1,4 +1,4 @@
-import { csv, dateISO, money, readCSV } from './common'
+import { csv, dateISO, money, readCSV, widthError } from './common'
 export const defaults: Record<string, string[]> = {
   Sales: ['Sales', '4000'],
   Shipping: ['Shipping income', '4010'],
@@ -44,7 +44,7 @@ export function totals(lines: Line[]) {
   return { debit, credit, balanced: debit === credit }
 }
 export function journal(text: string) {
-  const { headers, rows } = readCSV(text)
+  const { headers, rows, numbers } = readCSV(text)
   const keys = headers.map((h) => h.toLowerCase())
   const amazon = keys.includes('amount-type')
   if (
@@ -52,6 +52,23 @@ export function journal(text: string) {
     !(keys.includes('type') || keys.includes('reporting_category'))
   )
     throw Error('Expected Amazon Flat File V2 or Stripe balance headers.')
+  const dateKeys = amazon
+    ? [
+        'deposit-date',
+        'settlement-end-date',
+        'posted-date',
+        'posted-date-time',
+        'settlement-start-date',
+      ]
+    : ['created_utc', 'created', 'available_on_utc', 'available_on']
+  const normalized = keys.map((k) => k.replace(/[^a-z0-9]/g, ''))
+  const dateColumns = dateKeys.flatMap((k) =>
+    normalized.flatMap((name, i) =>
+      name === k.replace(/[-_]/g, '') ? [i] : [],
+    ),
+  )
+  const seen = new Map<string, number>()
+  let priority = Infinity
   const lines: Line[] = [],
     issues: string[] = [],
     categories = new Map<string, number>()
@@ -80,34 +97,30 @@ export function journal(text: string) {
   rows.forEach((row, i) => {
     const get = (...names: string[]) =>
       names.map((n) => row[keys.indexOf(n)]?.trim()).find(Boolean) || ''
-    const warn = (reason: string) =>
-      issues.push(
-        'Row ' +
-          (i + 2) +
-          ' (' +
-          reason +
-          '): ' +
-          row.filter(Boolean).join(' / '),
-      )
+    const number = numbers[i]
+    const warn = (reason: string) => issues.push(`Row ${number} (${reason})`)
+    const error = widthError(row, headers)
+    if (error) {
+      warn(error)
+      return
+    }
+    dateColumns.some((col, rank) => {
+      if (rank >= priority) return true
+      const candidate = dateISO(row[col])
+      if (!candidate) return false
+      date = candidate
+      priority = rank
+      return true
+    })
     const code = get('currency').toUpperCase()
     currency ||= code
     if (currency && code && currency !== code)
       throw Error('Split the report by currency first.')
     id ||= get('settlement-id', 'payout_id', 'id', 'balance_transaction_id')
-    date ||= dateISO(
-      get(
-        'deposit-date',
-        'settlement-end-date',
-        'posted-date',
-        'created (utc)',
-        'created',
-        'available_on',
-      ),
-    )
     if (amazon && get('settlement-id') && get('settlement-id') !== id)
       throw Error('Use one settlement ID at a time.')
     if (amazon && get('total-amount')) {
-      summaryRow = i + 2
+      summaryRow = number
       expected = Math.round(money(get('total-amount')) * 100)
       if (!Number.isSafeInteger(expected)) {
         warn('Invalid settlement total')
@@ -121,19 +134,57 @@ export function journal(text: string) {
       warn('Invalid amount')
       return
     }
-    count++
+    const identifier = amazon
+      ? get('order-id')
+      : get('balance_transaction_id', 'id')
+    const item = get(
+      'order-item-code',
+      'merchant-order-item-id',
+      'merchant order item id',
+    )
+    if (
+      identifier &&
+      (!amazon ||
+        (item &&
+          get('amount-type') &&
+          get('amount-description') &&
+          get('posted-date', 'posted-date-time')))
+    ) {
+      const key = amazon
+        ? JSON.stringify([
+            identifier,
+            item,
+            get('amount-type'),
+            get('amount-description'),
+            amount,
+            get('posted-date', 'posted-date-time'),
+          ])
+        : identifier
+      const first = seen.get(key)
+      if (first)
+        warn(`Duplicate transaction ID ${identifier} also on Row ${first}`)
+      else seen.set(key, number)
+    }
     if (amazon) {
       const account = classify(
         get('amount-type'),
         get('amount-description'),
         get('transaction-type'),
       )
-      if (account === 'Other') warn('Unmapped')
+      if (account === 'Other')
+        warn(
+          'Unmapped Amazon category: ' +
+            [get('amount-type'), get('amount-description')].join(' '),
+        )
       categories.set(account, (categories.get(account) || 0) + amount)
       deposit += amount
+      count++
     } else {
       const type = get('type', 'reporting_category').toLowerCase()
-      const description = get('description', 'source', 'id') || type
+      const reversal = /^payout_(failure|cancel|reversal)$/.test(type)
+      const description = reversal
+        ? 'Payout failed/canceled: funds returned to Stripe balance'
+        : get('description', 'source', 'id') || type
       const fee = Math.round(money(get('fee') || '0') * 100)
       if (!Number.isSafeInteger(fee)) {
         warn('Invalid fee')
@@ -152,8 +203,10 @@ export function journal(text: string) {
                 : /fee/.test(type)
                   ? 'Processing fees'
                   : 'Other'
-      if (account === 'Other') warn('Unmapped')
-      if (account === 'Bank' || account === 'Refunds')
+      if (account === 'Other')
+        warn('Unmapped Stripe type: ' + (type || 'missing'))
+      if (reversal) amount = Math.abs(amount)
+      else if (account === 'Bank' || account === 'Refunds')
         amount = -Math.abs(amount)
       let net = get('net')
         ? Math.round(money(get('net')) * 100)
@@ -162,12 +215,14 @@ export function journal(text: string) {
         warn('Invalid net')
         return
       }
-      if (account === 'Bank' || account === 'Refunds') net = -Math.abs(net)
+      if (reversal) net = Math.abs(net)
+      else if (account === 'Bank' || account === 'Refunds') net = -Math.abs(net)
       const expense =
         net === amount + Math.abs(fee) ? Math.abs(fee) : -Math.abs(fee)
       const difference = Math.abs(net - amount - expense)
-      const issue = difference ? `Row ${i + 2} net mismatch` : undefined
+      const issue = difference ? `Row ${number} net mismatch` : undefined
       if (difference) warn('Net mismatch of ' + fixed(difference))
+      count++
       post(account, amount, description, issue)
       post('Processing fees', expense, description, issue)
       post('Stripe clearing', -net, description, issue)
@@ -189,9 +244,18 @@ export function journal(text: string) {
         `Row ${summaryRow} settlement total mismatch of ${fixed(Math.abs(expected - deposit))}. Report ${fixed(expected)}, calculated ${fixed(deposit)}.`,
       )
   }
-  if (!lines.length)
-    throw Error('No valid journal entries found. Check the amount columns.')
-  if (!date) issues.push('Missing or invalid journal date')
+  const sums = totals(lines)
+  if (!lines.length && !issues.length)
+    issues.push('No valid journal entries found. Check the amount columns.')
+  if (!date)
+    numbers.forEach((n) =>
+      issues.push(`Row ${n}: Missing or invalid journal date`),
+    )
+  if (!sums.balanced)
+    issues.push(
+      'Debits and credits differ by ' +
+        fixed(Math.abs(sums.debit - sums.credit)),
+    )
   return {
     format: amazon ? 'Amazon' : 'Stripe',
     id: id || 'Journal',
@@ -200,7 +264,7 @@ export function journal(text: string) {
     count,
     lines,
     issues,
-    ...totals(lines),
+    ...sums,
   }
 }
 export const fixed = (n: number) => (n / 100).toFixed(2)
@@ -208,12 +272,25 @@ export const qboHeader =
   'Journal No,Journal Date,Memo,Account,Debits,Credits,Description,Name'
 export const xeroHeader =
   '*Narration,*Date,Description,*AccountCode,*TaxRate,Amount,TrackingName1,TrackingOption1,TrackingName2,TrackingOption2'
+export function journalBlocked(j: ReturnType<typeof journal>) {
+  return (
+    !!j.issues.length ||
+    !j.date ||
+    dateISO(j.date) !== j.date ||
+    !j.lines.length ||
+    !j.balanced ||
+    !totals(j.lines).balanced ||
+    j.lines.some((l) => l.account === 'Other' || l.issue)
+  )
+}
 export function exportJournal(
   j: ReturnType<typeof journal>,
   map: typeof defaults,
   xero: boolean,
   limit = Infinity,
 ) {
+  if (journalBlocked(j))
+    throw Error('Export blocked. Resolve the journal errors first.')
   const [year, month, day] = j.date.split('-'),
     memo = j.format + ' ' + j.id
   return csv([

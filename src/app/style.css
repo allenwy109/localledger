@@ -526,3 +526,19 @@ td input {
     padding: 28px 0;
   }
 }
+
+.validation {
+  overflow-wrap: anywhere;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+}
+.validation ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.panel button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

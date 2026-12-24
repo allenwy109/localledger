@@ -25,8 +25,8 @@ export function sanitize(props: Record<string, unknown> = {}) {
       result.rows = value
     if (
       typeof value === 'string' &&
-      Object.hasOwn(values, key === 'output' ? 'format' : key) &&
-      values[key === 'output' ? 'format' : key].includes(value)
+      Object.hasOwn(values, key) &&
+      values[key].includes(value)
     )
       result[key] = value
   }

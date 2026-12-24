@@ -15,14 +15,20 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { readCSV } from '../lib/common'
-import { journal, defaults, exportJournal } from '../lib/journal'
+import {
+  journal,
+  defaults,
+  exportJournal,
+  journalBlocked,
+} from '../lib/journal'
 import { amazon, stripe, bankSample } from '../lib/samples'
 import {
   columns,
   formats,
   parseBank,
   serialize,
-  Tx,
+  Transactions,
+  transactionErrors,
   detect,
   mapped,
   Mapping,
@@ -142,7 +148,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     [name, setName] = useState('')
   const [j, setJournal] = useState<ReturnType<typeof journal>>(),
     [mapping, setMapping] = useState(defaults)
-  const [transactions, setTx] = useState<Tx[]>([]),
+  const [transactions, setTx] = useState<Transactions>([]),
     [source, setSource] = useState<ReturnType<typeof readCSV>>(),
     [fields, setFields] = useState<Mapping>(),
     [order, setOrder] = useState('auto')
@@ -160,6 +166,8 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     return () => window.removeEventListener('pageshow', refresh)
   }, [module, bank])
   const rows = source && fields ? mapped(source, fields, order) : transactions
+  const issues = j ? j.issues : transactionErrors(rows)
+  const blocked = j ? journalBlocked(j) : issues.length > 0
   const limit = unlocked ? Infinity : 10
   const partial = (j?.lines.length ?? rows.length) > limit
   function reset() {
@@ -215,7 +223,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
           setOutput(format === 'CSV' ? 'QBO' : 'CSV')
         }
       }
-      if (!count)
+      if (!count && !settlement && format !== 'CAMT.053')
         throw Error(
           'No transaction rows found. Check the file format and dates.',
         )
@@ -229,6 +237,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     }
   }
   function download(format: string) {
+    if (blocked) return
     try {
       setError('')
       const data = j
@@ -324,19 +333,28 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
               Clear
             </button>
           </div>
+          {transactions.notice && <p role="status">{transactions.notice}</p>}
+          {blocked && (
+            <section role="alert" className="bad validation">
+              <h3>Export blocked</h3>
+              <ul>
+                {issues.map((message, i) => (
+                  <li key={i}>{message}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           {j ? (
             <>
               <div className="flex gap-3 items-center flex-wrap mb-4">
-                <span className={j.balanced ? 'badge' : 'bad'}>
-                  {j.balanced ? (
+                <span className={blocked ? 'bad' : 'badge'}>
+                  {!blocked ? (
                     <>
                       <CheckCircle2 size={16} />
                       Balanced · Debits = Credits
                     </>
                   ) : (
-                    'Out of balance by ' +
-                    decimal.format(Math.abs(j.debit - j.credit) / 100) +
-                    '. See source rows below.'
+                    'Journal needs review'
                   )}
                 </span>
                 <span className="mono">
@@ -344,11 +362,6 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                 </span>{' '}
                 · {j.currency} · {j.lines.length} lines
               </div>
-              {j.issues.map((msg, i) => (
-                <p className="bad" key={i}>
-                  {msg}
-                </p>
-              ))}
               <details>
                 <summary>
                   Account mapping <ChevronDown size={16} />
@@ -490,7 +503,11 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                     {rows.map((t, i) => (
                       <tr
                         key={i}
-                        className={!t.date || !isFinite(t.amount) ? 'bad' : ''}
+                        className={
+                          t.errors?.length || !t.date || !isFinite(t.amount)
+                            ? 'bad'
+                            : ''
+                        }
                       >
                         <td className="mono">{t.date || 'Check date'}</td>
                         <td>{t.description}</td>
@@ -550,7 +567,13 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
               </div>
             </>
           )}
-          {!unlocked && (
+          {blocked && (
+            <p className="bad">
+              Fix the listed errors before exporting any rows, including a free
+              preview.
+            </p>
+          )}
+          {!blocked && !unlocked && (
             <p>
               {partial && j ? (
                 <>
@@ -565,7 +588,12 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
           )}
           <div className="flex gap-3 flex-wrap mt-4">
             {(j ? ['QBO', 'Xero'] : [output]).map((f) => (
-              <button className="primary" key={f} onClick={() => download(f)}>
+              <button
+                className="primary"
+                key={f}
+                disabled={blocked}
+                onClick={() => download(f)}
+              >
                 <Download size={17} />
                 {partial && j ? 'Preview' : 'Export'}{' '}
                 {j ? (f === 'QBO' ? 'QuickBooks CSV' : 'Xero CSV') : f}
