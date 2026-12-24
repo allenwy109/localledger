@@ -239,12 +239,7 @@ export function parseItems(items: Item[]) {
     const hasAmount = words.some(isAmount)
     let raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
     // Reserve the common merchant phrase, but keep 24/07 and 24/7/26.
-    if (
-      raw === '24/7' ||
-      raw === '1/15' ||
-      (!hasAmount && shortSlash.test(raw))
-    )
-      raw = ''
+    if (raw === '24/7' || (!hasAmount && shortSlash.test(raw))) raw = ''
     const body = text.slice(raw.length).trim()
     const skip =
       !raw && hasAmount && sectionSummary(body)
@@ -366,7 +361,6 @@ export function parseItems(items: Item[]) {
     const dual =
       posted &&
       posted !== '24/7' &&
-      posted !== '1/15' &&
       shape(raw) === shape(posted) &&
       !isAmount({ str: posted }) &&
       resolveDate(posted, statement, [])

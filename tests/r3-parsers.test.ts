@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   journal,
   exportJournal,
+  exportXeroBatches,
   defaults,
   parsePayPal,
   parseShopify,
@@ -12,7 +13,7 @@ import {
   journalBlocked,
   type Settlement,
 } from '../src/lib/journal'
-import { paypal, shopify } from '../src/lib/samples'
+import { paypal, shopify, stripe } from '../src/lib/samples'
 import { readCSV } from '../src/lib/common'
 
 function accounts(j: Settlement) {
@@ -276,3 +277,31 @@ it.each([paypal, shopify])(
     verify(j)
   },
 )
+
+describe('Xero batch previews', () => {
+  const [header, payment] = paypal.split('\n')
+  const payments = [
+    header,
+    ...Array.from({ length: 4 }, (_, i) =>
+      payment.replace('3AB72905', 'ID' + i),
+    ),
+  ].join('\n')
+  it.each([journal(payments), journal(stripe)])(
+    'keeps only complete $format entries',
+    (j) => {
+      const parts = exportXeroBatches(j, defaults, 10)
+      expect(parts).toEqual(exportXeroBatches(j, defaults, 9))
+      expect(
+        parts.flatMap((part) => {
+          const rows = readCSV(part.csv).rows
+          expect(rows.every((r) => r[4] === 'No Tax')).toBe(true)
+          expect(rows.reduce((n, r) => n + Math.round(+r[5] * 100), 0)).toBe(0)
+          return rows
+        }),
+      ).toHaveLength(9)
+      expect(() => exportXeroBatches(j, defaults, 2)).toThrow(
+        'No complete journal entry fits this preview.',
+      )
+    },
+  )
+})

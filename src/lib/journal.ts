@@ -690,6 +690,16 @@ export function journalBlocked(j: ReturnType<typeof journal>) {
     j.lines.some((l) => l.account === 'Other' || l.issue)
   )
 }
+function balancedPreview(j: Settlement, limit: number) {
+  const lines = j.lines.slice(0, limit)
+  if (lines.length < j.lines.length) {
+    while (lines.length && !totals(lines).balanced) lines.pop()
+    if (!lines.length)
+      throw Error('No complete journal entry fits this preview.')
+  }
+  return lines
+}
+
 export function exportJournal(
   j: ReturnType<typeof journal>,
   map: typeof defaults,
@@ -707,16 +717,10 @@ export function exportJournal(
     : target === 'saasant'
       ? saasantHeader
       : qboHeader
-  const lines = j.lines.slice(0, limit)
-  if (
-    lines.length < j.lines.length &&
-    (j.format === 'PayPal' || j.format === 'Shopify')
-  ) {
-    // A limited preview may end between the fee and its clearing line.
-    while (lines.length && !totals(lines).balanced) lines.pop()
-    if (!lines.length)
-      throw Error('No complete journal entry fits this preview.')
-  }
+  const lines =
+    j.format === 'PayPal' || j.format === 'Shopify'
+      ? balancedPreview(j, limit)
+      : j.lines.slice(0, limit)
   return csv([
     header.split(','),
     ...lines.map((l) => {
@@ -807,8 +811,7 @@ export function exportXeroBatches(
     throw Error('Export blocked. Resolve the journal errors first.')
   if (!Number.isInteger(maxRows) || maxRows < 3 || maxRows > 300)
     throw Error('Choose a journal part size from 3 to 300.')
-  const lines = j.lines.slice(0, limit)
-  if (!totals(lines).balanced) throw Error('The selected lines do not balance.')
+  const lines = balancedPreview(j, limit)
   const parts = balancedParts(lines, maxRows)
   return csvParts(
     'localledger-journal',

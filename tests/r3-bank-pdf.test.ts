@@ -56,6 +56,60 @@ function pdf(...lines: string[]) {
   return parseItems(lines.map((str, i) => ({ x: 0, y: 800 - i * 12, str })))
 }
 describe('US statement text', () => {
+  const january = 'Statement Period: 01/01/2026 - 01/31/2026'
+  it.each(['between', 'after'])(
+    'parses January 15 in either date column with footers %s purchases',
+    (position) => {
+      const footer = ['1/15', 'Page 1/15']
+      const rows = pdf(
+        january,
+        'Standard Purchases',
+        '1/14 1/15 WHOLE FOODS 42.50',
+        ...(position === 'between' ? footer : []),
+        '1/15 1/16 TARGET STORE 28.00',
+        ...(position === 'after' ? footer : []),
+      )
+      expect(rows).toMatchObject([
+        {
+          date: '2026-01-14',
+          description: 'WHOLE FOODS',
+          amount: -42.5,
+          errors: [],
+        },
+        {
+          date: '2026-01-15',
+          description: 'TARGET STORE',
+          amount: -28,
+          errors: [],
+        },
+      ])
+      expect(transactionErrors(rows)).toEqual([])
+      expect(serialize(rows, 'CSV')).toContain('TARGET STORE')
+    },
+  )
+  it('accepts January 15 as the only date on a purchase', () => {
+    const rows = pdf(january, 'Standard Purchases', '1/15 STORE 10.00')
+    expect(rows).toMatchObject([
+      { date: '2026-01-15', description: 'STORE', amount: -10, errors: [] },
+    ])
+  })
+  it('keeps short slash dates followed only by an amount as transactions', () => {
+    const rows = pdf(
+      january,
+      'Standard Purchases',
+      '1/14 STORE 10.00',
+      '1/15 12.00',
+      '2/15 13.00',
+      '1/15',
+      'Page 1/15',
+    )
+    expect(rows).toMatchObject([
+      { date: '2026-01-14', description: 'STORE', amount: -10, errors: [] },
+      { date: '2026-01-15', description: '', amount: -12, errors: [] },
+      { date: '2026-02-15', description: '', amount: -13, errors: [] },
+    ])
+    expect(transactionErrors(rows)).toEqual([])
+  })
   it('Bank of America changes sections, ignores totals and wraps descriptions', () => {
     const rows = pdf(
       'Bank of America',
@@ -139,7 +193,14 @@ describe('US statement text', () => {
       { description: 'Account fee', amount: -2.99 },
     ])
   })
-  it.each(['24/7 FITNESS', '1/15 MARKET', 'Coffee'])(
+  it('blocks a dateless MARKET 12.00 line', () => {
+    const rows = pdf('Statement 2026', 'Transactions', 'MARKET 12.00')
+    expect(transactionErrors(rows)).toEqual([
+      'Row 3: transaction date missing or unreadable',
+    ])
+    expect(() => serialize(rows, 'CSV')).toThrow(/blocked/)
+  })
+  it.each(['24/7 FITNESS', 'Coffee'])(
     'blocks dateless %s and preserves merchant text',
     (merchant) => {
       const rows = pdf(
