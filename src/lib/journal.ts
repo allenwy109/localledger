@@ -44,7 +44,7 @@ export function totals(lines: Line[]) {
   return { debit, credit, balanced: debit === credit }
 }
 export function journal(text: string) {
-  const { headers, rows, numbers } = readCSV(text)
+  const { headers, rows, numbers, delimiter } = readCSV(text)
   const keys = headers.map((h) => h.toLowerCase())
   const amazon = keys.includes('amount-type')
   if (
@@ -62,6 +62,9 @@ export function journal(text: string) {
       ]
     : ['created_utc', 'created', 'available_on_utc', 'available_on']
   const normalized = keys.map((k) => k.replace(/[^a-z0-9]/g, ''))
+  const stripeIds = ['balancetransactionid', 'transactionid', 'id'].map(
+    (name) => normalized.indexOf(name),
+  )
   const dateColumns = dateKeys.flatMap((k) =>
     normalized.flatMap((name, i) =>
       name === k.replace(/[-_]/g, '') ? [i] : [],
@@ -99,7 +102,7 @@ export function journal(text: string) {
       names.map((n) => row[keys.indexOf(n)]?.trim()).find(Boolean) || ''
     const number = numbers[i]
     const warn = (reason: string) => issues.push(`Row ${number} (${reason})`)
-    const error = widthError(row, headers)
+    const error = widthError(row, headers, delimiter)
     if (error) {
       warn(error)
       return
@@ -136,7 +139,7 @@ export function journal(text: string) {
     }
     const identifier = amazon
       ? get('order-id')
-      : get('balance_transaction_id', 'id')
+      : stripeIds.map((col) => row[col]?.trim()).find(Boolean) || ''
     const item = get(
       'order-item-code',
       'merchant-order-item-id',

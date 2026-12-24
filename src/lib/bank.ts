@@ -27,7 +27,7 @@ export function transactionErrors(rows: Tx[]) {
 }
 export const formats = ['CSV', 'OFX', 'QBO', 'MT940', 'CAMT.053']
 const patterns = {
-  date: /date|booked/i,
+  date: /date|booked|(?:^|[^a-z])dt(?:$|[^a-z])/i,
   amount: /amount|(?:^|[ _-])(?:value|sum)(?:$|[ _-])/i,
   debit: /debit|withdraw|paid out/i,
   credit: /credit|deposit|paid in/i,
@@ -37,35 +37,47 @@ const patterns = {
   fitid: /fitid|transaction id/i,
 }
 export type Mapping = Record<keyof typeof patterns, number>
-export function columns(headers: string[]) {
+export function columns(headers: string[], rows: string[][] = []) {
   const map = Object.fromEntries(
     Object.entries(patterns).map(([key, p]) => [
       key,
       headers.findIndex((h) => p.test(h)),
     ]),
   ) as Mapping
-  const eligible = (h: string) => !/date|balance/i.test(h)
+  const eligible = (h: string, i: number) => {
+    if (patterns.date.test(h) || patterns.balance.test(h)) return false
+    let hasDate = false
+    for (const row of rows) {
+      const value = row[i]?.trim()
+      if (!value) continue
+      if (!/^\d{8}$/.test(value) || !dateISO(value)) return true
+      hasDate = true
+    }
+    return !hasDate
+  }
   for (const k of ['debit', 'credit'] as const)
-    map[k] = headers.findIndex((h) => eligible(h) && patterns[k].test(h))
-  map.amount = headers.findIndex((h) => /^amount$/i.test(h))
+    map[k] = headers.findIndex((h, i) => patterns[k].test(h) && eligible(h, i))
+  map.amount = headers.findIndex(
+    (h, i) => /^amount$/i.test(h) && eligible(h, i),
+  )
   if (map.amount < 0)
     map.amount = headers.findIndex(
-      (h) =>
-        eligible(h) &&
+      (h, i) =>
         patterns.amount.test(h) &&
+        eligible(h, i) &&
         !patterns.debit.test(h) &&
         !patterns.credit.test(h),
     )
   return map
 }
 export function mapped(
-  { rows, headers, numbers }: ReturnType<typeof readCSV>,
-  map = columns(headers),
+  { rows, headers, numbers, delimiter }: ReturnType<typeof readCSV>,
+  map = columns(headers, rows),
   order = 'auto',
 ): Tx[] {
   return rows.map((row, i) => {
     const errors: string[] = []
-    const width = widthError(row, headers)
+    const width = widthError(row, headers, delimiter)
     if (width) errors.push(width)
     if (map.date < 0) errors.push('Map a date column')
     if (map.amount < 0 && map.debit < 0 && map.credit < 0)
@@ -105,7 +117,7 @@ export function detect(s: string) {
     ? /INTU.BID/i.test(s)
       ? 'QBO'
       : 'OFX'
-    : /:61:\d{6}/.test(s)
+    : /^:61:/m.test(s)
       ? 'MT940'
       : /<(?:\w+:)?(?:Document|BkToCstmrStmt)\b/.test(s)
         ? 'CAMT.053'
@@ -131,7 +143,8 @@ export function parseBank(s: string, format = detect(s)): Transactions {
   if (format === 'MT940') {
     let balance: number | undefined
     const result: Tx[] = []
-    for (const line of s.replaceAll('\r', '').split('\n')) {
+    let current: Tx | undefined
+    for (const [index, line] of s.split(/\r\n?|\n/).entries()) {
       const close = line.match(/^:62[FM]:([CD])\d{6}[A-Z]{3}([\d,]+)/)
       if (close && result.length)
         result.at(-1)!.balance = money(close[2]) * (close[1] === 'D' ? -1 : 1)
@@ -140,25 +153,42 @@ export function parseBank(s: string, format = detect(s)): Transactions {
       const m = line.match(
         /^:61:(\d{6})(?:\d{4})?(R?[CD])[A-Z]?([\d,]+)[A-Z]\w{3}([^/]*)/,
       )
-      if (m) {
-        const amount = money(m[3]) * (/^(D|RC)$/.test(m[2]) ? -1 : 1)
+      if (line.startsWith(':61:')) {
+        const date = m
+          ? dateISO((+m[1].slice(0, 2) > 69 ? '19' : '20') + m[1])
+          : ''
+        const amount = m ? money(m[3]) * (/^(D|RC)$/.test(m[2]) ? -1 : 1) : NaN
+        if (!m || !date || !Number.isFinite(amount)) {
+          current = undefined
+          balance = undefined
+          result.push({
+            date,
+            amount,
+            sourceRow: index + 1,
+            description: line,
+            errors: ['Malformed MT940 :61: transaction on line ' + (index + 1)],
+          })
+          continue
+        }
         if (balance !== undefined) balance = +(balance + amount).toFixed(2)
-        result.push({
-          date: dateISO((+m[1].slice(0, 2) > 69 ? '19' : '20') + m[1]),
+        current = {
+          date,
           amount,
           fitid: m[4],
           description: '',
           balance,
-        })
-      } else if (result.length && line.startsWith(':86:'))
-        result[result.length - 1].description = line.slice(4)
+          sourceRow: index + 1,
+        }
+        result.push(current)
+      } else if (current && line.startsWith(':86:'))
+        current.description = line.slice(4)
       else if (
-        result.at(-1)?.description &&
+        current?.description &&
         line &&
         !line.startsWith(':') &&
         line !== '-'
       )
-        result[result.length - 1].description += ' ' + line.trim()
+        current.description += ' ' + line.trim()
     }
     return result
   }
@@ -185,7 +215,15 @@ export function parseBank(s: string, format = detect(s)): Transactions {
         rows.push({
           sourceRow: entry,
           date: dateISO(e.BookgDt?.Dt || e.BookgDt?.DtTm),
-          amount: money(e.Amt) * (e.CdtDbtInd === 'DBIT' ? -1 : 1),
+          amount:
+            e.CdtDbtInd === 'DBIT'
+              ? -money(e.Amt)
+              : e.CdtDbtInd === 'CRDT'
+                ? money(e.Amt)
+                : NaN,
+          errors: ['DBIT', 'CRDT'].includes(e.CdtDbtInd)
+            ? []
+            : ['Missing or invalid CdtDbtInd for amount direction'],
           description: first(tx?.RmtInf?.Ustrd) || e.AddtlNtryInf || '',
           fitid: e.NtryRef || e.AcctSvcrRef,
           payee: tx?.RltdPties?.Dbtr?.Nm || tx?.RltdPties?.Cdtr?.Nm,
@@ -218,17 +256,36 @@ export function parseBank(s: string, format = detect(s)): Transactions {
   return result
 }
 // FNV-1a over the exported tuple, with a separate counter for identical rows.
-function transactionIds(rows: Tx[]) {
-  const counts = new Map<string, number>(),
-    occurrences = new Map<string, number>()
+function transactionIds(rows: Tx[], currency: string) {
+  const occurrences = new Map<string, number>()
   const refs = rows.map((t) => t.fitid?.trim() || '')
-  for (const ref of refs) counts.set(ref, (counts.get(ref) || 0) + 1)
+  const keys = rows.map((t) =>
+    JSON.stringify([
+      t.date,
+      t.amount.toFixed(2),
+      t.description.trim().replace(/\s+/g, ' '),
+      currency,
+    ]),
+  )
+  // Rows are chronological. Preserve the latest source reference when
+  // earlier distinct rows are inserted. Indistinguishable copies all need IDs.
+  const last = new Map<string, number>()
+  refs.forEach((ref, i) => last.set(ref, i))
+  const repeated = new Set<string>()
+  refs.forEach((ref, i) => {
+    const owner = last.get(ref)!
+    if (owner !== i && keys[owner] === keys[i]) repeated.add(ref)
+  })
   const used = new Set(refs)
-  return rows.map((t, i) => {
-    const ref = refs[i]
-    if (ref && !/^NONREF(?:\/\/.*)?$/i.test(ref) && counts.get(ref) === 1)
+  return refs.map((ref, i) => {
+    if (
+      ref &&
+      !/^NONREF(?:\/\/.*)?$/i.test(ref) &&
+      last.get(ref) === i &&
+      !repeated.has(ref)
+    )
       return ref
-    const key = JSON.stringify([t.date, t.amount.toFixed(2), t.description])
+    const key = keys[i]
     const n = (occurrences.get(key) || 0) + 1
     occurrences.set(key, n)
     let hash = 14695981039346656037n
@@ -237,7 +294,7 @@ function transactionIds(rows: Tx[]) {
         64,
         (hash ^ BigInt(key.charCodeAt(j))) * 1099511628211n,
       )
-    const base = 'LL' + hash.toString(36) + '-' + n
+    const base = 'LL' + hash.toString(36) + (n > 1 ? '-' + n : '')
     let id = base,
       suffix = 0
     while (used.has(id)) id = base + '-' + ++suffix
@@ -273,7 +330,7 @@ export function serialize(
   const sum = list.reduce((a, t) => a + Math.round(t.amount * 100), 0) / 100
   const closing = list.at(-1)!.balance,
     opening = closing === undefined ? undefined : closing - sum
-  const ids = transactionIds(list)
+  const ids = transactionIds(list, currency)
   const mark = (n: number) => (n < 0 ? 'D' : 'C'),
     decimal = (n: number) => Math.abs(n).toFixed(2).replace('.', ',')
   if (format === 'MT940') {

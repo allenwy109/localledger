@@ -1,39 +1,35 @@
 import Papa from 'papaparse'
 
-// Rejoin unquoted decimal commas only when the whole row has a unique
-// best alignment. Prefer money columns over incidental adjacent numbers.
+const monetaryHeader =
+  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|value|withdrawals?|deposits?|sum)$/i
+const integerPart = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/
+
+// Keep one path per split count, marking ties instead of guessing.
 function repair(headers: string[], row: string[]) {
   const extra = row.length - headers.length
   if (extra <= 0 || extra > headers.length) return row
-  type Path = { score: number; pairs: number[]; ambiguous: boolean }
-  let paths = new Map<number, Path>([
-    [0, { score: 0, pairs: [], ambiguous: false }],
-  ])
+  type Path = { pairs: number[]; ambiguous: boolean }
+  let paths = new Map<number, Path>([[0, { pairs: [], ambiguous: false }]])
   headers.forEach((header, i) => {
     const next = new Map<number, Path>()
     function offer(n: number, path: Path) {
       if (extra - n > headers.length - i - 1) return
       const old = next.get(n)
-      if (!old || old.score < path.score) next.set(n, path)
-      else if (old.score === path.score)
-        next.set(n, { ...old, ambiguous: true })
+      if (!old) next.set(n, path)
+      else next.set(n, { ...old, ambiguous: true })
     }
     for (const [n, path] of paths) {
       const k = i + n
-      const monetary =
-        /^(?:.*[-_ ])?(?:amount|debit|credit|balance|gross|fee|net|value|withdrawal|deposit)$/i.test(
-          header,
-        )
+      const monetary = monetaryHeader.test(header)
       if (!monetary || !row[k].trim() || Number.isFinite(money(row[k])))
         offer(n, path)
       if (
+        monetary &&
         n < extra &&
-        /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(row[k].trim()) &&
-        /^\d{2}$/.test(row[k + 1].trim()) &&
-        !/date|\bid\b/i.test(header)
+        integerPart.test(row[k].trim()) &&
+        /^\d{2}$/.test(row[k + 1].trim())
       ) {
         offer(n + 1, {
-          score: path.score + Number(monetary),
           pairs: [...path.pairs, k],
           ambiguous: path.ambiguous,
         })
@@ -75,9 +71,29 @@ export function readCSV(text: string) {
   const headers = data.shift()!.map((h) => h.trim())
   const rows =
     delimiter === ',' ? data.map((row) => repair(headers, row)) : data
-  return { headers, rows, numbers: numbers.slice(1) }
+  return { headers, rows, delimiter, numbers: numbers.slice(1) }
 }
-export function widthError(row: string[], headers: string[]) {
+export function widthError(
+  row: string[],
+  headers: string[],
+  delimiter: string,
+) {
+  if (
+    delimiter === ',' &&
+    row.length === headers.length &&
+    headers.some(
+      (h, i) =>
+        i > 0 &&
+        /description|memo|details|narrative|reference|payee|name|merchant|note|text/i.test(
+          h,
+        ) &&
+        monetaryHeader.test(headers[i - 1]) &&
+        integerPart.test(row[i - 1].trim()) &&
+        /^\d{1,2}$/.test(row[i].trim()),
+    )
+  )
+    return 'Ambiguous amount. Quote decimal commas or use semicolons.'
+
   return row.length === headers.length
     ? ''
     : `Expected ${headers.length} columns, found ${row.length}. Quote decimal commas or use semicolons.`

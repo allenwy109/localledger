@@ -213,7 +213,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
           if (format === 'CSV') {
             const data = readCSV(text)
             setSource(data)
-            setFields(columns(data.headers))
+            setFields(columns(data.headers, data.rows))
             count = data.rows.length
           } else {
             const list = parseBank(text, format)
