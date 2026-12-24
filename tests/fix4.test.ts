@@ -30,9 +30,6 @@ describe('unquoted decimal commas at header width', () => {
     ['Description,Debit,Credit', 'Tea,7,50'],
     ['Debit,Credit,Description', '7,50,Tea'],
     ['Debit,Credit,Balance', '7,50,90.00'],
-    ['Debit,Credit,Balance', ',7,50'],
-    ['Amount,Balance', '7,50'],
-    ['Debit,Balance', '7,50'],
     ...['Description', 'Memo', 'Type', 'Category'].map((h) => [
       'Amount,' + h,
       '7,50',
@@ -68,11 +65,50 @@ describe('unquoted decimal commas at header width', () => {
     expect(rows[1].balance).toBe(rows[0].balance! + rows[1].amount)
   })
 
-  it('blocks a mismatch against the latest numeric balance', () => {
-    blocked(
-      statement('Amount,Balance', '10.00,100.00', '-1.00,99.00', '-5,95'),
-      ambiguous,
+  it.each([
+    ['Debit,Credit,Balance', ',7,50', 7],
+    ['Amount,Balance', '7,50', 7],
+    ['Debit,Balance', '7,50', -7],
+  ] as const)(
+    'accepts %s with %s and no prior balance',
+    (headers, line, amount) => {
+      const rows = statement(headers, line)
+      expect(rows).toMatchObject([{ amount, balance: 50, errors: [] }])
+      expect(() => serialize(rows, 'CSV')).not.toThrow()
+    },
+  )
+
+  it('accepts a mismatch against the latest numeric balance', () => {
+    const rows = statement(
+      'Amount,Balance',
+      '10.00,100.00',
+      '-1.00,99.00',
+      '-5,95',
     )
+    expect(transactionErrors(rows)).toEqual([])
+    expect(rows[2]).toMatchObject({ amount: -5, balance: 95 })
+    expect(() => serialize(rows, 'CSV')).not.toThrow()
+  })
+
+  it.each([
+    'Date,Amount,Balance\n2026-05-01,-5,95',
+    'Date,Description,Amount,Balance\n2026-05-02,Tea,-5,95',
+  ])('accepts a first whole-number transaction in %s', (input) => {
+    const rows = parseBank(input)
+    expect(rows).toMatchObject([{ amount: -5, balance: 95, errors: [] }])
+    expect(() => serialize(rows, 'CSV')).not.toThrow()
+  })
+
+  it('accepts newest-first transactions with whole-number balances', () => {
+    const rows = parseBank(
+      'Date,Amount,Balance\n2026-05-03,4,99\n2026-05-02,-5,95\n2026-05-01,10.00,100.00',
+    )
+    expect(rows).toMatchObject([
+      { amount: 4, balance: 99, errors: [] },
+      { amount: -5, balance: 95, errors: [] },
+      { amount: 10, balance: 100, errors: [] },
+    ])
+    expect(() => serialize(rows, 'CSV')).not.toThrow()
   })
 })
 

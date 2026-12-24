@@ -77,7 +77,6 @@ export function mapped(
   order = 'auto',
 ): Tx[] {
   const indicator = headers.findIndex((h) => combined.test(h))
-  let previousBalance = NaN
   return rows.map((row, i) => {
     const errors: string[] = []
     if (map.date < 0) errors.push('Map a date column')
@@ -120,17 +119,8 @@ export function mapped(
           errors.push('Amount sign conflicts with debit or credit indicator')
       }
     }
-    const width = widthError(
-      row,
-      headers,
-      delimiter,
-      quoted[i],
-      map,
-      previousBalance,
-      amount,
-    )
+    const width = widthError(row, headers, delimiter, quoted[i], map)
     if (width) errors.unshift(width)
-    if (Number.isFinite(balance)) previousBalance = balance
     return {
       sourceRow: numbers[i],
       errors,

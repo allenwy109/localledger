@@ -107,8 +107,6 @@ export function widthError(
   delimiter: string,
   quoted: boolean[] = [],
   bank?: { amount: number; debit: number; credit: number; balance: number },
-  previousBalance = NaN,
-  amount = NaN,
 ) {
   function possibleSplit(i: number) {
     if (!bank)
@@ -121,13 +119,6 @@ export function widthError(
       (i - 1 === credit && i === debit)
     )
       return money(row[debit]) !== 0 && money(row[credit]) !== 0
-    if (i === balance && [bank.amount, debit, credit].includes(i - 1))
-      return (
-        !Number.isFinite(previousBalance) ||
-        !Number.isFinite(amount) ||
-        Math.round((previousBalance + amount) * 100) !==
-          Math.round(Number(row[i]) * 100)
-      )
     const monetary = [bank.amount, debit, credit, balance]
     return (
       monetary.includes(i - 1) &&
