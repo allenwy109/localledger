@@ -189,9 +189,13 @@ describe('PDF statement rows', () => {
 })
 
 describe('column alignment', () => {
+  it('keeps a single-digit memo beside a whole amount', () => {
+    const rows = parseBank('Date,Amount,Memo\n2026-05-10,-7,5')
+    expect(rows).toMatchObject([{ amount: -7, description: '5' }])
+    expect(transactionErrors(rows)).toEqual([])
+  })
   it.each([
     'Date,Amount,Description\n2026-05-10,-7,50',
-    'Date,Amount,Memo\n2026-05-10,-7,5',
     'Date,Paid Out,Credit\n2026-05-10,-7,50,10',
     'Date,Description,Amount\n2026-05-10,3,50,10.00',
   ])('blocks ambiguous or misplaced fragments %#', (text) => {

@@ -38,8 +38,6 @@ describe('CSV amount boundaries', () => {
   it.each([
     'Amount,Type',
     'Amount,Category',
-    'Amount,Amount (USD)',
-    'Debit,Credit',
     'Amount (USD),Type',
     'Debit,Category',
     'Credit,Code',
@@ -48,6 +46,19 @@ describe('CSV amount boundaries', () => {
     blocked(parseBank(input + '50'), /Ambiguous amount/)
     expect(transactionErrors(parseBank(input + '"50"'))).toEqual([])
   })
+  it.each([
+    ['Amount,Amount (USD)', 7],
+    ['Debit,Credit', 43],
+  ] as const)(
+    'accepts adjacent whole monetary values in %s',
+    (header, amount) => {
+      for (const second of ['50', '"50"']) {
+        const rows = parseBank('Date,' + header + '\n2026-05-01,7,' + second)
+        expect(transactionErrors(rows)).toEqual([])
+        expect(rows[0].amount).toBe(amount)
+      }
+    },
+  )
   it('never merges a quoted fragment into an extra-width amount', () => {
     blocked(
       parseBank('Date,Amount,Category\n2026-05-01,7,"50",Food'),

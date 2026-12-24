@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
 
 const monetaryHeader =
-  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|value|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
+  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
 const integerPart = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/
 
 // Keep one path per split count, marking ties instead of guessing.
@@ -106,18 +106,19 @@ export function widthError(
   headers: string[],
   delimiter: string,
   quoted: boolean[] = [],
-  bank?: { amount: number; debit: number; credit: number },
+  bank?: { amount: number; debit: number; credit: number; balance: number },
 ) {
   function possibleSplit(i: number) {
     if (!bank)
       return (
         monetaryHeader.test(headers[i - 1]) && !monetaryHeader.test(headers[i])
       )
-    const { amount, debit, credit } = bank
-    // A zero placeholder in the complementary column is a valid split entry.
-    if ((i === credit && i - 1 === debit) || (i === debit && i - 1 === credit))
-      return money(row[i - 1]) !== 0 && money(row[i]) !== 0
-    return [amount, debit, credit].includes(i - 1)
+    const monetary = [bank.amount, bank.debit, bank.credit, bank.balance]
+    return (
+      monetary.includes(i - 1) &&
+      !monetary.includes(i) &&
+      !monetaryHeader.test(headers[i])
+    )
   }
   if (
     delimiter === ',' &&
@@ -128,7 +129,7 @@ export function widthError(
         !quoted[i] &&
         !quoted[i - 1] &&
         integerPart.test(row[i - 1].trim()) &&
-        /^\d{1,2}$/.test(row[i].trim()) &&
+        (bank ? /^\d{2}$/ : /^\d{1,2}$/).test(row[i].trim()) &&
         possibleSplit(i),
     )
   )

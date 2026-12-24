@@ -28,7 +28,7 @@ export function transactionErrors(rows: Tx[]) {
 export const formats = ['CSV', 'OFX', 'QBO', 'MT940', 'CAMT.053']
 const patterns = {
   date: /date|booked|(?:^|[^a-z])dt(?:$|[^a-z])/i,
-  amount: /amount|(?:^|[ _-])(?:value|sum)(?:$|[ _-])/i,
+  amount: /amount|(?:^|[ _-])sum(?:$|[ _-])/i,
   debit: /debit|withdraw|paid out/i,
   credit: /credit|deposit|paid in/i,
   description: /description|memo|details|narrative|reference/i,
@@ -36,6 +36,11 @@ const patterns = {
   balance: /balance/i,
   fitid: /fitid|transaction id/i,
 }
+const valueDate = /^val(?:ue)?$/i
+const metadata =
+  /account|acct|code|name|number|indicator|flag|type|(?:^|[^a-z])(?:id|no)(?:$|[^a-z])|(?:debit|credit|withdrawal|deposit)id/i
+const combined =
+  /(?:debit|\bdr)[\W_]*(?:credit|cr\b)|(?:credit|\bcr)[\W_]*(?:debit|dr\b)/i
 export type Mapping = Record<keyof typeof patterns, number>
 export function columns(headers: string[], _rows?: string[][]) {
   const map = Object.fromEntries(
@@ -44,10 +49,13 @@ export function columns(headers: string[], _rows?: string[][]) {
       headers.findIndex((h) => p.test(h)),
     ]),
   ) as Mapping
+  if (map.date < 0) map.date = headers.findIndex((h) => valueDate.test(h))
   const eligible = (h: string) =>
-    !patterns.date.test(h) && !patterns.balance.test(h)
+    !patterns.date.test(h) && !patterns.balance.test(h) && !combined.test(h)
   for (const k of ['debit', 'credit'] as const)
-    map[k] = headers.findIndex((h) => patterns[k].test(h) && eligible(h))
+    map[k] = headers.findIndex(
+      (h) => patterns[k].test(h) && eligible(h) && !metadata.test(h),
+    )
   // Prefer a complete debit/credit pair over a redundant value column.
   if (map.debit >= 0 && map.credit >= 0) map.amount = -1
   else {
@@ -68,6 +76,7 @@ export function mapped(
   map = columns(headers, rows),
   order = 'auto',
 ): Tx[] {
+  const indicator = headers.findIndex((h) => combined.test(h))
   return rows.map((row, i) => {
     const errors: string[] = []
     const width = widthError(row, headers, delimiter, quoted[i], map)
@@ -87,6 +96,26 @@ export function mapped(
     const balance = money(row[map.balance])
     const debit = row[map.debit]?.trim(),
       credit = row[map.credit]?.trim()
+    let amount = width
+      ? NaN
+      : map.amount >= 0
+        ? money(row[map.amount])
+        : debit || credit
+          ? Math.abs(money(credit || '0')) - Math.abs(money(debit || '0'))
+          : NaN
+    if (map.amount >= 0 && indicator >= 0 && indicator !== map.amount) {
+      const label = row[indicator]?.trim()
+      const direction = /^(debit|dr)$/i.test(label)
+        ? -1
+        : /^(credit|cr)$/i.test(label)
+          ? 1
+          : 0
+      if (direction && Number.isFinite(amount)) {
+        if (!/[+()-]/.test(row[map.amount])) amount *= direction
+        else if (direction * amount < 0)
+          errors.push('Amount sign conflicts with debit or credit indicator')
+      }
+    }
     return {
       sourceRow: numbers[i],
       errors,
@@ -95,22 +124,31 @@ export function mapped(
       payee: row[map.payee],
       fitid: row[map.fitid],
       balance: isFinite(balance) ? balance : undefined,
-      amount: width
-        ? NaN
-        : map.amount >= 0
-          ? money(row[map.amount])
-          : debit || credit
-            ? Math.abs(money(credit || '0')) - Math.abs(money(debit || '0'))
-            : NaN,
+      amount,
     }
   })
+}
+function isMT940(s: string) {
+  const input = s.trimStart()
+  if (/^(?::\d{2}[A-Z]?:|\{1:)/.test(input)) return true
+  const structural = /^:(?:20|25|60[FM]|62F):/m
+  if (!structural.test(input)) return false
+  const first = input.split(/\r?\n/, 1)[0]
+  if (/[,;\t|]/.test(first)) return false
+  // Only consider structural tags outside multiline quoted fields.
+  let quoted = false
+  for (const line of input.split(/\r\n?|\n/)) {
+    if (!quoted && structural.test(line)) return true
+    for (const ch of line) if (ch === '"') quoted = !quoted
+  }
+  return false
 }
 export function detect(s: string) {
   return /<OFX>/i.test(s)
     ? /INTU.BID/i.test(s)
       ? 'QBO'
       : 'OFX'
-    : /^\s*:61:/m.test(s)
+    : isMT940(s)
       ? 'MT940'
       : /<(?:\w+:)?(?:Document|BkToCstmrStmt)\b/.test(s)
         ? 'CAMT.053'
@@ -239,7 +277,7 @@ export function parseBank(s: string, format = detect(s)): Transactions {
       return {
         date: dateISO(tag(t, 'DTPOSTED').slice(0, 8)),
         amount: money(tag(t, 'TRNAMT')),
-        description: tag(t, 'MEMO') || tag(t, 'NAME'),
+        description: /<MEMO>/i.test(t) ? tag(t, 'MEMO') : tag(t, 'NAME'),
         payee: tag(t, 'NAME'),
         fitid: tag(t, 'FITID'),
       }
@@ -249,32 +287,54 @@ export function parseBank(s: string, format = detect(s)): Transactions {
     Object.assign(result[result.length - 1], { balance: closing })
   return result
 }
-// FNV-1a over the exported tuple, with a separate counter for identical rows.
+// Hash the same fields that survive an OFX round trip, without substituting MEMO for a missing payee.
+const normalized = (text: string) => text.trim().replace(/\s+/g, ' ')
+function shortHash(t: Tx, currency: string) {
+  const key = JSON.stringify([
+    t.date,
+    t.amount.toFixed(2),
+    normalized(t.payee || ''),
+    normalized(t.description),
+    currency,
+  ])
+  let hash = 14695981039346656037n
+  for (let j = 0; j < key.length; j++)
+    hash = BigInt.asUintN(
+      64,
+      (hash ^ BigInt(key.charCodeAt(j))) * 1099511628211n,
+    )
+  return hash.toString(36).padStart(13, '0')
+}
 function transactionIds(rows: Tx[], currency: string) {
-  const occurrences = new Map<string, number>()
-  return rows.map((t) => {
+  const groups = new Map<string, number[]>()
+  rows.forEach((t, i) => {
+    const h = shortHash(t, currency)
     const source = t.fitid?.trim() || ''
-    const ref = /^NONREF(?:\/\/.*)?$/i.test(source) ? '' : source
-    const key = JSON.stringify([
-      source,
-      t.date,
-      t.amount,
-      t.description.trim().replace(/\s+/g, ' '),
-      currency,
-    ])
-    const n = (occurrences.get(key) || 0) + 1
-    occurrences.set(key, n)
-    let hash = 14695981039346656037n
-    for (let j = 0; j < key.length; j++)
-      hash = BigInt.asUintN(
-        64,
-        (hash ^ BigInt(key.charCodeAt(j))) * 1099511628211n,
-      )
-    const prefix = ref
-      ? ref.replace(/[^a-z0-9_.-]/gi, '_').slice(0, 14) + '-'
-      : 'LL'
-    return prefix + hash.toString(36).padStart(13, '0') + (n > 1 ? '-' + n : '')
+    const ref =
+      !source || /^NONREF(?:\/\/.*)?$/i.test(source)
+        ? 'll'
+        : source.replace(/[^a-z0-9_.-]/gi, '_')
+    const previous = ref.match(new RegExp('(-' + h + ')(?:-\\d+)?$'))
+    const base = previous
+      ? ref.slice(0, previous.index) + previous[1]
+      : ref + '-' + h
+    const indices = groups.get(base) || []
+    indices.push(i)
+    groups.set(base, indices)
   })
+  const ids = new Array<string>(rows.length)
+  for (const [base, indices] of groups) {
+    // Distinct raw references can sanitize to the same prefix (including NONREF).
+    indices.sort((a, b) =>
+      (rows[a].fitid || '').localeCompare(rows[b].fitid || '', 'en', {
+        numeric: true,
+      }),
+    )
+    indices.forEach((i, n) => {
+      ids[i] = n ? base + '-' + (n + 1) : base
+    })
+  }
+  return ids
 }
 export function serialize(
   rows: Tx[],
@@ -440,10 +500,10 @@ export function serialize(
         t.amount.toFixed(2) +
         '</TRNAMT><FITID>' +
         xml(ids[i]) +
-        '</FITID><NAME>' +
-        xml((t.payee || t.description).slice(0, 32)) +
-        '</NAME><MEMO>' +
-        xml(t.description) +
+        '</FITID>' +
+        (t.payee ? '<NAME>' + xml(normalized(t.payee)) + '</NAME>' : '') +
+        '<MEMO>' +
+        xml(t.description.replace(/[\r\n]+/g, ' ')) +
         '</MEMO></STMTTRN>',
     ),
     '</BANKTRANLIST>' +

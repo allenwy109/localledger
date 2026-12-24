@@ -233,6 +233,7 @@ export function parseItems(items: Item[]) {
       const direction = debit !== undefined ? -1 : credit !== undefined ? 1 : 0
       amount = signedAmount(field.str, direction)
       if (
+        direction === 0 &&
         !/[+()-]/.test(field.str) &&
         numbers.length === 1 &&
         balance !== undefined &&
