@@ -46,19 +46,20 @@ describe('CSV amount boundaries', () => {
     blocked(parseBank(input + '50'), /Ambiguous amount/)
     expect(transactionErrors(parseBank(input + '"50"'))).toEqual([])
   })
-  it.each([
-    ['Amount,Amount (USD)', 7],
-    ['Debit,Credit', 43],
-  ] as const)(
-    'accepts adjacent whole monetary values in %s',
-    (header, amount) => {
-      for (const second of ['50', '"50"']) {
-        const rows = parseBank('Date,' + header + '\n2026-05-01,7,' + second)
-        expect(transactionErrors(rows)).toEqual([])
-        expect(rows[0].amount).toBe(amount)
-      }
-    },
-  )
+  it('accepts adjacent whole monetary values in Amount,Amount (USD)', () => {
+    for (const second of ['50', '"50"']) {
+      const rows = parseBank('Date,Amount,Amount (USD)\n2026-05-01,7,' + second)
+      expect(transactionErrors(rows)).toEqual([])
+      expect(rows[0].amount).toBe(7)
+    }
+  })
+  // Superseded by review round 4: unquoted Debit 7 next to Credit 50 is an EU split.
+  it('blocks an unquoted EU split across Debit and Credit but keeps a quoted 50', () => {
+    blocked(parseBank('Date,Debit,Credit\n2026-05-01,7,50'), /Ambiguous amount/)
+    const rows = parseBank('Date,Debit,Credit\n2026-05-01,7,"50"')
+    expect(transactionErrors(rows)).toEqual([])
+    expect(rows[0].amount).toBe(43)
+  })
   it('never merges a quoted fragment into an extra-width amount', () => {
     blocked(
       parseBank('Date,Amount,Category\n2026-05-01,7,"50",Food'),

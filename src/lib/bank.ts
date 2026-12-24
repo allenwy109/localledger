@@ -40,7 +40,7 @@ const valueDate = /^val(?:ue)?$/i
 const metadata =
   /account|acct|code|name|number|indicator|flag|type|(?:^|[^a-z])(?:id|no)(?:$|[^a-z])|(?:debit|credit|withdrawal|deposit)id/i
 const combined =
-  /(?:debit|\bdr)[\W_]*(?:credit|cr\b)|(?:credit|\bcr)[\W_]*(?:debit|dr\b)/i
+  /(?:debit|\bdr)[\W_]*(?:credit|cr\b)|(?:credit|\bcr)[\W_]*(?:debit|dr\b)|^d\s*\/\s*c$/i
 export type Mapping = Record<keyof typeof patterns, number>
 export function columns(headers: string[], _rows?: string[][]) {
   const map = Object.fromEntries(
@@ -77,10 +77,9 @@ export function mapped(
   order = 'auto',
 ): Tx[] {
   const indicator = headers.findIndex((h) => combined.test(h))
+  let previousBalance = NaN
   return rows.map((row, i) => {
     const errors: string[] = []
-    const width = widthError(row, headers, delimiter, quoted[i], map)
-    if (width) errors.push(width)
     if (map.date < 0) errors.push('Map a date column')
     if (map.amount < 0 && map.debit < 0 && map.credit < 0)
       errors.push('Map an amount or debit/credit column')
@@ -96,26 +95,42 @@ export function mapped(
     const balance = money(row[map.balance])
     const debit = row[map.debit]?.trim(),
       credit = row[map.credit]?.trim()
-    let amount = width
-      ? NaN
-      : map.amount >= 0
+    let amount =
+      map.amount >= 0
         ? money(row[map.amount])
         : debit || credit
           ? Math.abs(money(credit || '0')) - Math.abs(money(debit || '0'))
           : NaN
-    if (map.amount >= 0 && indicator >= 0 && indicator !== map.amount) {
+    if (
+      row.length === headers.length &&
+      map.amount >= 0 &&
+      indicator >= 0 &&
+      indicator !== map.amount
+    ) {
       const label = row[indicator]?.trim()
-      const direction = /^(debit|dr)$/i.test(label)
+      const direction = /^(debit|dr|d)$/i.test(label)
         ? -1
-        : /^(credit|cr)$/i.test(label)
+        : /^(credit|cr|c)$/i.test(label)
           ? 1
           : 0
+      if (label && !direction) errors.push('Unknown debit/credit indicator')
       if (direction && Number.isFinite(amount)) {
         if (!/[+()-]/.test(row[map.amount])) amount *= direction
         else if (direction * amount < 0)
           errors.push('Amount sign conflicts with debit or credit indicator')
       }
     }
+    const width = widthError(
+      row,
+      headers,
+      delimiter,
+      quoted[i],
+      map,
+      previousBalance,
+      amount,
+    )
+    if (width) errors.unshift(width)
+    if (Number.isFinite(balance)) previousBalance = balance
     return {
       sourceRow: numbers[i],
       errors,
@@ -124,7 +139,7 @@ export function mapped(
       payee: row[map.payee],
       fitid: row[map.fitid],
       balance: isFinite(balance) ? balance : undefined,
-      amount,
+      amount: width ? NaN : amount,
     }
   })
 }
