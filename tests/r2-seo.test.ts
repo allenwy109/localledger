@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import {
   guides,
@@ -8,8 +9,26 @@ import {
 } from '../src/lib/seo'
 import sitemap from '../src/app/sitemap'
 
+it('keeps the old Pages host out of source and configuration', () => {
+  for (const file of globSync([
+    'src/**/*.*',
+    'tests/**/*.ts',
+    'README.md',
+    '.env.example',
+  ]))
+    expect(readFileSync(file, 'utf8'), file).not.toMatch(
+      /getlocalledger\.pages\.dev/i,
+    )
+})
+
+it('credits Aiotfy in the shared footer', () => {
+  const layout = readFileSync('src/app/layout.tsx', 'utf8')
+  const footer = layout.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1]
+  expect(footer).toContain('by Aiotfy')
+})
+
 it('publishes all 25 original canonical routes', () => {
-  const origin = 'https://getlocalledger.pages.dev/'
+  const origin = 'https://localledger.aiotfy.com/'
   expect(urls).toHaveLength(25)
   expect(urls.every((url) => url.startsWith(origin))).toBe(true)
   expect(sitemap().map((entry) => entry.url)).toEqual(urls)
@@ -91,7 +110,7 @@ it('keeps landing copy and structured data free of unsupported wording and hosts
     /\btrial\b/i,
     /\u2014|\u2013/,
     /localledger\.com/i,
-    /(?<!get)localledger\.pages\.dev/i,
+    /localledger\.pages\.dev/i,
     /roadmap/i,
   ])
     expect(content).not.toMatch(pattern)

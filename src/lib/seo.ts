@@ -1,5 +1,5 @@
 export const base = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://getlocalledger.pages.dev'
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://localledger.aiotfy.com'
 ).replace(/\/+$/, '')
 export const homeTitle = 'LocalLedger | Private Financial File Converter'
 export const homeDescription =

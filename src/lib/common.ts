@@ -40,6 +40,11 @@ function repair(headers: string[], row: string[], quoted: boolean[]) {
     paths = next
   })
   const best = paths.get(extra)
+  // Only discard an export's trailing comma when no decimal repair fits.
+  if (!best && extra === 1 && !row.at(-1)?.trim()) {
+    quoted.pop()
+    return row.slice(0, -1)
+  }
   if (!best || best.ambiguous) return row
   const result = row.slice()
   for (const k of best.pairs.reverse()) {

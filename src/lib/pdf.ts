@@ -47,14 +47,14 @@ const numeric = /(?:\d[.,]\d\d[-)]?$|[$€£][+-]?\d+$|\d[$€£]$)/
 const isAmount = (w: { str: string }) =>
   numeric.test(w.str) && Number.isFinite(money(w.str))
 
-function slashOrder(lines: string[]) {
+function slashOrder(dateTokens: string[], lines: string[]) {
   let dmy = false,
     mdy = false
   const locale =
     /\b(?:DD\/MM\/(?:YYYY|YY)|EUR|GBP|IBAN|BIC|Sort Code|BSB|AUD|NZD|CHF)\b|[€£]/i
-  for (const line of lines) {
+  for (const token of dateTokens) {
     // Exclude the month/day suffix of year-first dates.
-    for (const [, a, b] of line.matchAll(
+    for (const [, a, b] of token.matchAll(
       /(?<![/])\b(\d{1,2})\/(\d{1,2})(?:\/(?:\d{4}|\d{2}))?\b(?!\/)/g,
     )) {
       if (+a > 12) dmy = true
@@ -72,8 +72,11 @@ function slashOrder(lines: string[]) {
 const flowBreak =
   /^(?:page\s*\d+|\d+ of \d+|continued\b|cont'd|statement\b|account (?:summary|activity|number|ending|details)|transaction (?:details|history|activity)|checks? paid|deposits?\b|withdrawals?\b|debits?\b|credits?\b|(?:posting |transaction |post |value )?date\b|description\b|amount\b|balance\b|summary\b|member fdic|end of statement|www\.|iban\b|bic\b|sort code\b|dd\/mm|mm\/dd|\d+$)/i
 
-function period(headers: string[], lines: string[]) {
-  const order = slashOrder(lines)
+function period(
+  headers: string[],
+  lines: string[],
+  transactionDates: string[],
+) {
   const contexts = headers
     .map((h) => h.match(periodHeader)?.[1] || h.match(statementYear)?.[1] || '')
     .filter((context) => {
@@ -88,6 +91,7 @@ function period(headers: string[], lines: string[]) {
         )
       )
     })
+  const order = slashOrder([...transactionDates, ...contexts], lines)
   const text =
     contexts.find((h) => /\d{4}.*\d{4}/.test(h)) || contexts.find(Boolean) || ''
   const years = text.match(/\b(?:19|20)\d{2}\b/g) || []
@@ -196,6 +200,7 @@ export function parseItems(items: Item[]) {
   const statement = period(
     records.filter((r) => r.header && !r.skip).map((r) => r.text),
     records.map((r) => r.text),
+    records.filter((r) => r.raw && !r.header && !r.skip).map((r) => r.raw),
   )
   const rows: Tx[] = []
   let debit: number | undefined,

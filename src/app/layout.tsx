@@ -24,8 +24,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </nav>
         </header>
         {children}
-        <footer className="wrap">
-          <img width="141" height="32" src="/logo.svg" alt="LocalLedger" />
+        <footer className="wrap flex-wrap">
+          <div className="flex items-center gap-2">
+            <img width="141" height="32" src="/logo.svg" alt="LocalLedger" />
+            <small className="text-xs text-slate-500">by Aiotfy</small>
+          </div>
           <a href="/unlock/">Manage license</a>
         </footer>
       </body>
