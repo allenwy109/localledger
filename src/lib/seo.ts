@@ -1,51 +1,1831 @@
-export const base=(process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://getlocalledger.pages.dev').replace(/\/+$/,'')
-export const homeTitle='LocalLedger | Private Financial File Converter'
-export const homeDescription='Convert Amazon and Stripe reports to journals, switch between bank statement formats and extract text PDFs. Files stay in your browser from start to finish.'
-export const homeFAQ=[
- ['Where do my files go?','Files stay in browser memory. LocalLedger reads them locally and creates downloads on your device. Reload the page to clear the active preview.'],
- ['What can I export for free?','Every bank conversion includes all transactions. Settlement journals and PDF conversions include a full preview and the first 10 export lines.'],
- ['What is the difference between QBO and a QuickBooks journal?','A QBO Web Connect file contains bank transactions. The settlement converter creates a CSV with debit and credit lines for a QuickBooks Online journal.'],
- ['Can I use a photographed statement?','Only PDFs with selectable text are supported. Scans and photos need a separate text recognition step.']
+export const base = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://getlocalledger.pages.dev'
+).replace(/\/+$/, '')
+export const homeTitle = 'LocalLedger | Private Financial File Converter'
+export const homeDescription =
+  'Convert Amazon and Stripe reports to journals, switch between bank statement formats and extract text PDFs. Files stay in your browser from start to finish.'
+export const homeFAQ = [
+  [
+    'Where do my files go?',
+    'Files stay in browser memory. LocalLedger reads them locally and creates downloads on your device. Reload the page to clear the active preview.',
+  ],
+  [
+    'What can I export for free?',
+    'Every bank conversion includes all transactions. Settlement journals and PDF conversions include a full preview and the first 10 export lines.',
+  ],
+  [
+    'What is the difference between QBO and a QuickBooks journal?',
+    'A QBO Web Connect file contains bank transactions. The settlement converter creates a CSV with debit and credit lines for a QuickBooks Online journal.',
+  ],
+  [
+    'Can I use a photographed statement?',
+    'Only PDFs with selectable text are supported. Scans and photos need a separate text recognition step.',
+  ],
 ]
-const settlement=[
-['amazon-settlement-to-quickbooks','Amazon Settlement to QuickBooks Online','Turn an Amazon Flat File V2 settlement into a QuickBooks journal CSV. Separate principal, shipping, tax and fees and check the deposit against the bank.','Select a single settlement ID. Keep the total row so you can compare the expected deposit with the sum of the individual amounts.','Map each category to the exact account name in QuickBooks. Check Journal No and Journal Date across every line before importing the CSV.','Why is the deposit smaller than sales?','Amazon can deduct commission, fulfillment costs and reserves before paying out. Compare the bank debit with the deposit, then inspect each deduction separately.'],
-['amazon-settlement-to-xero','Amazon Settlement to Xero Manual Journal CSV','Map Amazon settlement categories to Xero account codes. Review signed amounts, separate selling and FBA fees and reconcile the net transfer in one journal.','Start with the tab-separated report and identify the settlement end and deposit dates. Look for withheld amounts under Reserve.','Enter your Xero codes as text to keep any leading zeros. The Amount column uses positive debits and negative credits. Check the No Tax setting before posting.','What should the Amount column total?','It should sum to zero. For example, a 100 sale with 15 in fees produces -100 for sales, 15 for fees and 85 for the deposit.'],
-['amazon-new-settlement-report-format','Amazon Flat File V2 Settlement Report Guide','Read the Amazon Flat File V2 settlement layout. Learn what amount-type, amount-description and posted-date mean and how to spot a duplicated deposit total.','Open the raw export without converting it in a spreadsheet. Find the settlement-id and check whether tabs or commas separate the fields.','A single order can span several rows. Pair amount-type with amount-description to distinguish ItemPrice Principal from ItemPrice Tax. Keep posted-date for detail checks.','Does the total row count as a sale?','No. The settlement-level total is a control value. Adding it to the detail rows would count the transfer twice.'],
-['stripe-payouts-to-quickbooks','Stripe Payouts to QuickBooks Online','Convert Stripe balance activity into a QuickBooks journal. Trace gross payments through Stripe clearing, separate processing fees and match the bank payout.','Export balance transactions for one currency and payout window. Include Type, Amount, Fee and Net. Check whether the payout is present in the export.','A charge increases clearing by its net amount. A payout moves that balance into the bank. Compare any remainder with activity still awaiting transfer.','Can I use just a payout total?','A payout alone shows the transfer but cannot explain the gross sales or processing costs. Include the underlying balance activity for that breakdown.'],
-['stripe-fees-refunds-journal-entry','Stripe Fees and Refunds Journal Entry Guide','Separate Stripe refunds, processing fees and disputes in a journal entry. Learn how to read gross, fee and net columns and check the effect on clearing.','Locate each refund or dispute by its source reference. Check the signed net on the actual row before assuming any original fees were returned.','For a 50 charge with a 2 fee, the journal credits sales by 50 and debits fees by 2 and clearing by 48. A later refund gets a separate entry.','Why does a dispute have its own account?','A chargeback may be reversed later. A separate account lets you follow disputed funds without grouping them with customer returns.'],
-['shopify-payouts-to-quickbooks','Shopify Payouts to QuickBooks | Planning Guide','Plan a Shopify payout journal for QuickBooks. Group payment activity, isolate refunds and fees and reconcile transfers while the Shopify template is on the roadmap.','Group Shopify Payments activity by payout ID. Keep third-party gateway sales separate so they do not inflate this batch.','Create a worksheet with gross receipts, refunds, adjustments and processing costs. Compare the remaining clearing balance with unsettled payments.','Can I load a Shopify report here?','The Shopify template is on the roadmap. Use the Stripe sample to examine how a transfer reduces clearing, then prepare your Shopify lines manually.'],
-['etsy-statement-to-quickbooks','Etsy Statement to QuickBooks | Journal Guide','Prepare an Etsy statement for a QuickBooks journal. Identify listing charges, transaction fees and deposits and account for differences across statement periods.','Start from the monthly statement. Mark sales and refunds separately from listing renewals, advertising and payment charges.','Group each fee type before matching deposits. A month can contain several payouts and a closing balance that moves into the next period.','Does LocalLedger read Etsy statements directly?','The Etsy template is on the roadmap. Use the Amazon sample to see grouped marketplace fees and build the equivalent worksheet for Etsy manually.'],
-['paypal-settlement-to-xero','PayPal Settlement to Xero | Mapping Guide','Plan PayPal settlement entries for Xero with a clearing account per currency. Separate transfers, service fees and refunds before checking the ending balance.','Filter the activity download to completed payments. Pair any conversion legs by reference and separate balances by currency.','Use a worksheet with gross, fee and net for each payment. Match withdrawals to bank deposits and carry forward any amount left in the wallet.','Can I import PayPal activity into this converter?','The PayPal template is on the roadmap. Explore the Xero output with a supported sample and prepare PayPal entries separately.']
+
+type Guide = {
+  slug: string
+  title: string
+  description: string
+  summary: string
+  headers: { source: string; target: string; note: string }[]
+  errors: { error: string; cause: string; fix: string }[]
+  steps: string[]
+  faq: [string, string][]
+  manual?: boolean
+  comparison?: boolean
+}
+export const labels = ['Settlement journals', 'Bank formats', 'PDF statements']
+const settlement: Guide[] = [
+  {
+    slug: 'amazon-settlement-to-quickbooks',
+    title: 'Amazon Settlement to QuickBooks Online',
+    description:
+      'Turn an Amazon Flat File V2 settlement into a QuickBooks journal CSV. Separate principal, shipping, tax and fees and check the deposit against the bank.',
+    summary:
+      'Build one QuickBooks Online journal per Amazon Flat File V2 settlement. Reconcile the net bank line after separating refund components, claims and liquidation fees from ordinary sales.',
+    headers: [
+      {
+        source: 'settlement-id',
+        target: 'Journal No',
+        note: 'Repeat the same identifier across the entire entry.',
+      },
+      {
+        source: 'deposit-date',
+        target: 'Journal Date',
+        note: 'Check the MM/DD/YYYY date against the transfer advice.',
+      },
+      {
+        source: 'transaction-type',
+        target: 'Account',
+        note: 'Separate Order, Refund, Chargeback, A-to-z Guarantee and Liquidations. Split liquidation proceeds from brokerage fees.',
+      },
+      {
+        source: 'amount-type / amount-description',
+        target: 'Account',
+        note: 'On Refund rows, map MarketplaceFacilitatorTax to Refund tax and ShippingChargeback to Refund shipping.',
+      },
+      {
+        source: 'amount',
+        target: 'Debits / Credits',
+        note: 'A positive principal credits sales. A negative commission debits selling fees.',
+      },
+      {
+        source: 'total-amount',
+        target: 'Debits / Credits',
+        note: 'Compare with the calculated bank line. A positive deposit debits Checking.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Line Account invalid',
+        cause: 'A mapped name differs from the QuickBooks chart.',
+        fix: 'Copy the active account name including its parent for a subaccount.',
+      },
+      {
+        error: 'Settlement total mismatch',
+        cause: 'The export excludes reserve movements or refunds.',
+        fix: 'Restore all detail for the settlement ID and compare the signed sum with total-amount.',
+      },
+      {
+        error: 'Debits and credits do not balance',
+        cause: 'A partial download stops before the bank line.',
+        fix: 'Use the complete balanced entry and check both totals before posting.',
+      },
+    ],
+    steps: [
+      'Select a single settlement ID. Keep the total row so you can compare the expected deposit with the sum of the individual amounts.',
+      'Compare Refund tax and Refund shipping against their order IDs. Check claim recoveries for the opposite sign.',
+      'Map each category to the exact account name in QuickBooks. Check Journal No and Journal Date across every line before importing the CSV.',
+    ],
+    faq: [
+      [
+        'Why is the deposit smaller than sales?',
+        'Commission, fulfillment costs and reserves can reduce a payout. Compare the journal debit to Checking with the bank deposit, then tie each deduction to its detail rows.',
+      ],
+      [
+        'Is ShippingChargeback always a card dispute?',
+        'On a refund it can represent returned shipping. Check transaction-type for a separate chargeback event.',
+      ],
+      [
+        'How do I match a liquidation payment?',
+        'Tie proceeds and brokerage fees separately to the liquidation detail, then include their net effect in the deposit.',
+      ],
+    ],
+  },
+  {
+    slug: 'amazon-settlement-to-xero',
+    title: 'Amazon Settlement to Xero Manual Journal CSV',
+    description:
+      'Map Amazon settlement categories to Xero account codes. Review signed amounts, separate selling and FBA fees and reconcile the net transfer in one journal.',
+    summary:
+      'Use a Xero Manual Journal to post Amazon activity to ledger codes. Clear the transfer through Bank Clearing when the bank statement arrives.',
+    headers: [
+      {
+        source: 'settlement-id',
+        target: '*Narration',
+        note: 'Identify the settlement on every line of the journal.',
+      },
+      {
+        source: 'deposit-date',
+        target: '*Date',
+        note: 'Read as DD/MM/YYYY. Check 04/05 against the original month.',
+      },
+      {
+        source: 'amount-description',
+        target: 'Description',
+        note: 'Review the grouped category label against its detail.',
+      },
+      {
+        source: 'amount-type / transaction-type',
+        target: '*AccountCode',
+        note: 'Use your chart codes. The bank leg defaults to Bank Clearing 1090.',
+      },
+      {
+        source: 'Tax / MarketplaceFacilitatorTax',
+        target: '*TaxRate',
+        note: 'The export uses No Tax on every line. Review tax amounts separately.',
+      },
+      {
+        source: 'amount',
+        target: 'Amount',
+        note: 'Positive means debit and negative means credit. Each part must sum to zero.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Invalid account code',
+        cause: '1090 is missing or points to a bank account.',
+        fix: 'Select an active clearing ledger code that accepts manual journals.',
+      },
+      {
+        error: 'Invalid tax rate',
+        cause: 'A spreadsheet replaced No Tax with a numeric rate.',
+        fix: "Check the organisation's tax names and restore the matching text.",
+      },
+      {
+        error: 'Clearing account has a residual',
+        cause: 'Only one numbered file was posted.',
+        fix: 'Check every part and verify that Journal split clearing pairs cancel.',
+      },
+    ],
+    steps: [
+      'Start with the tab-separated report and identify the settlement end and deposit dates. Look for withheld amounts under Reserve.',
+      'Sum Amount in each export part and check that the combined clearing movement equals the reported payout.',
+      'Enter your Xero codes as text to keep any leading zeros. The Amount column uses positive debits and negative credits. Check the No Tax setting before posting.',
+    ],
+    faq: [
+      [
+        'What should the Amount column total?',
+        'It should sum to zero. For example, a 100 sale with 15 in fees produces -100 for sales, 15 for fees and 85 for the deposit.',
+      ],
+      [
+        'What happens above 300 rows?',
+        'LocalLedger splits large Xero journals into balanced files of up to 300 lines. Oversized groups use offsetting clearing lines between parts.',
+      ],
+      [
+        'How do I clear a positive payout?',
+        'Allocate the bank receipt to the clearing code used in the journal. The receipt credit should offset the journal debit.',
+      ],
+    ],
+  },
+  {
+    slug: 'amazon-new-settlement-report-format',
+    title: 'Amazon Flat File V2 Settlement Report Guide',
+    description:
+      'Read the Amazon Flat File V2 settlement layout. Learn what amount-type, amount-description and posted-date mean and how to spot a duplicated deposit total.',
+    summary:
+      'Read a Flat File V2 report as a settlement header followed by amount components. Reconstruct one order from its principal, tax and fees before checking the entire transfer.',
+    headers: [
+      {
+        source: 'settlement-id / currency',
+        target: 'Journal No / currency check',
+        note: 'Isolate one transfer and one currency.',
+      },
+      {
+        source: 'posted-date',
+        target: 'Detail date',
+        note: 'Use for order research. The journal prefers deposit-date.',
+      },
+      {
+        source: 'order-id / order-item-code',
+        target: 'Duplicate check',
+        note: 'A repeated order ID alone does not identify a duplicate.',
+      },
+      {
+        source: 'amount-type / amount-description',
+        target: 'Account',
+        note: 'ItemPrice and Principal identify the sale component on an Order.',
+      },
+      {
+        source: 'amount / total-amount',
+        target: 'Detail sum / deposit check',
+        note: 'Sum the former once and compare with the latter.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Expected Amazon Flat File V2 or Stripe balance headers',
+        cause: 'An order listing lacks settlement fields.',
+        fix: 'Download the tab-delimited V2 settlement with amount-type intact.',
+      },
+      {
+        error: 'Use one settlement ID at a time',
+        cause: 'Two report periods were appended.',
+        fix: 'Split at the settlement boundaries and retain each summary.',
+      },
+      {
+        error: 'Unmapped Amazon category',
+        cause: 'An unfamiliar component falls into Other.',
+        fix: 'Trace the amount to seller detail and resolve its classification before posting manually.',
+      },
+    ],
+    steps: [
+      'Open the raw export without converting it in a spreadsheet. Find the settlement-id and check whether tabs or commas separate the fields.',
+      'Group by order-id and order-item-code, then subtotal the signed amount for each component.',
+      'A single order can span several rows. Pair amount-type with amount-description to distinguish ItemPrice Principal from ItemPrice Tax. Keep posted-date for detail checks.',
+    ],
+    faq: [
+      [
+        'Does the total row count as a sale?',
+        'No. The settlement-level total is a control value. Adding it to the detail rows would count the transfer twice.',
+      ],
+      [
+        'Why does one SKU have several amounts?',
+        'V2 records components on separate rows. Match the item code and compare their descriptions before grouping.',
+      ],
+      [
+        'Which date wins if deposit-date is empty?',
+        'The converter looks for settlement-end-date before falling back to posting dates. Verify the chosen period in the journal.',
+      ],
+    ],
+  },
+  {
+    slug: 'stripe-payouts-to-quickbooks',
+    title: 'Stripe Payouts to QuickBooks Online',
+    description:
+      'Convert Stripe balance activity into a QuickBooks journal. Trace gross payments through Stripe clearing, separate processing fees and match the bank payout.',
+    summary:
+      'Reconcile a Stripe balance export to QuickBooks through Stripe clearing. Follow the gross charge, fee and net receipt through to the payout or its reversal.',
+    headers: [
+      {
+        source: 'balance_transaction_id',
+        target: 'Duplicate check',
+        note: 'Trace each balance movement separately from the customer charge.',
+      },
+      {
+        source: 'type / reporting_category',
+        target: 'Account',
+        note: 'A charge maps to Sales and a payout moves funds to Bank.',
+      },
+      {
+        source: 'gross / fee',
+        target: 'Credits / Debits',
+        note: 'Credit gross sales and debit processing expense for a normal charge.',
+      },
+      {
+        source: 'net',
+        target: 'Stripe clearing',
+        note: 'Debit the net receipt and credit a successful payout.',
+      },
+      {
+        source: 'payout_failure',
+        target: 'Debits / Credits',
+        note: 'Debit clearing and reverse the bank movement.',
+      },
+      {
+        source: 'currency',
+        target: 'Currency',
+        note: 'Split currencies before export. SaasAnt uses one signed Amount with positive debits.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Duplicate transaction ID',
+        cause: 'Overlapping balance reports contain the same txn_ record.',
+        fix: 'Reconcile by balance_transaction_id and keep one copy of each movement.',
+      },
+      {
+        error: 'Net mismatch',
+        cause: 'A fee was deducted from an already net amount.',
+        fix: 'Restore gross, fee and net from the same balance row.',
+      },
+      {
+        error: 'Bank deposit appears twice',
+        cause: 'The feed receipt was added after importing the payout journal.',
+        fix: 'Match the feed item to the existing transfer and review any duplicate before closing.',
+      },
+    ],
+    steps: [
+      'Export balance transactions for one currency and payout window. Include Type, Amount, Fee and Net. Check whether the payout is present in the export.',
+      'Locate the payout debit to Bank and credit to Stripe clearing. Pair any payout_failure with the original transfer.',
+      'A charge increases clearing by its net amount. A payout moves that balance into the bank. Compare any remainder with activity still awaiting transfer.',
+    ],
+    faq: [
+      [
+        'Can I use just a payout total?',
+        'A payout alone shows the transfer but cannot explain the gross sales or processing costs. Include the underlying balance activity for that breakdown.',
+      ],
+      [
+        'What if the transfer fails after month end?',
+        'Retain both dated movements. Check the return to clearing in the later period and trace the replacement payout separately.',
+      ],
+      [
+        'Can I combine EUR and USD payouts?',
+        'Export each currency separately and match it to its own receiving account. The journal does not convert exchange rates.',
+      ],
+    ],
+  },
+  {
+    slug: 'stripe-fees-refunds-journal-entry',
+    title: 'Stripe Fees and Refunds Journal Entry Guide',
+    description:
+      'Separate Stripe refunds, processing fees and disputes in a journal entry. Learn how to read gross, fee and net columns and check the effect on clearing.',
+    summary:
+      'Trace a Stripe refund from the balance transaction to the ledger. Compare gross and net to determine whether the processor retained a fee or returned it.',
+    headers: [
+      {
+        source: 'balance_transaction_id',
+        target: 'JournalNo / source check',
+        note: 'Keep the individual txn_ IDs for review even when the journal shares one number.',
+      },
+      {
+        source: 'type / reporting_category',
+        target: 'AccountName',
+        note: 'Separate Refunds, Chargebacks and Processing fees.',
+      },
+      {
+        source: 'gross',
+        target: 'Amount',
+        note: 'A refund debits returns. SaasAnt and Transaction Pro use a single signed Amount.',
+      },
+      {
+        source: 'fee / net',
+        target: 'Amount',
+        note: 'A returned fee is a negative expense line. Compare net with gross to confirm direction.',
+      },
+      {
+        source: 'payout_failure',
+        target: 'AccountName',
+        note: 'Reverse Bank against Stripe clearing outside customer refunds.',
+      },
+      {
+        source: 'currency',
+        target: 'Currency',
+        note: 'Check the code on each group before mapping to QuickBooks.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Invalid fee',
+        cause:
+          'The fee cell contains a label or a currency code without a value.',
+        fix: 'Restore the numeric fee from the balance report.',
+      },
+      {
+        error: 'Unmapped Stripe type',
+        cause: 'A custom category replaced the original event type.',
+        fix: 'Inspect the source event and restore its type or review the adjustment separately.',
+      },
+      {
+        error: 'Refund entry credits returns',
+        cause: 'Signed Amount was mapped to a credit-only field.',
+        fix: 'Use signed import mapping or export QuickBooks Debits and Credits separately.',
+      },
+    ],
+    steps: [
+      'Locate each refund or dispute by its source reference. Check the signed net on the actual row before assuming any original fees were returned.',
+      'For a gross refund of -50 with net -48, verify a 50 refund debit, a 2 fee credit and a 48 clearing credit.',
+      'For a 50 charge with a 2 fee, the journal credits sales by 50 and debits fees by 2 and clearing by 48. A later refund gets a separate entry.',
+    ],
+    faq: [
+      [
+        'Why does a dispute have its own account?',
+        'A chargeback may be reversed later. A separate account lets you follow disputed funds without grouping them with customer returns.',
+      ],
+      [
+        'Should I copy the original charge fee onto the refund?',
+        'Use the actual refund movement. If gross and net agree and no separate adjustment exists, no fee reversal is evidenced.',
+      ],
+      [
+        'How can I spot a fee counted twice?',
+        'Group by balance movement and compare the clearing change with net. Check for an extra expense copied from a summary.',
+      ],
+    ],
+  },
+  {
+    slug: 'shopify-payouts-to-quickbooks',
+    title: 'Shopify Payouts to QuickBooks | Manual Journal Guide',
+    description:
+      'Map Shopify Payments transactions to QuickBooks Online. Reconcile payout fees, refunds and adjustments against the deposit in your bank CSV.',
+    summary:
+      'Prepare a QuickBooks worksheet from the Shopify Payments payout transactions CSV. Tie one payout to its bank credit and preserve order references for partial refunds.',
+    headers: [
+      {
+        source: 'Transaction Date',
+        target: 'Journal Date',
+        note: 'Use the activity date for individual entries and retain the payout date for matching.',
+      },
+      {
+        source: 'Type',
+        target: 'Account',
+        note: 'Split charges, refunds, adjustments and chargebacks.',
+      },
+      {
+        source: 'Order',
+        target: 'Description',
+        note: 'Keep the order number with each sale and partial refund.',
+      },
+      {
+        source: 'Amount / Fee',
+        target: 'Credits / Debits',
+        note: 'For a charge, credit the gross receipt account and debit the processing fee.',
+      },
+      {
+        source: 'Net',
+        target: 'Debits / Credits',
+        note: 'Post net activity to Shopify clearing and clear it on transfer.',
+      },
+      {
+        source: 'Currency',
+        target: 'Currency',
+        note: 'Use one SaasAnt journal per payout currency.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Order references are missing',
+        cause: 'The payout summary was exported instead of transactions.',
+        fix: 'Open the individual payout and export its transaction detail.',
+      },
+      {
+        error: 'Payout total is too high',
+        cause: 'Pending transactions or another gateway were included.',
+        fix: 'Filter to the paid batch and reconcile adjustments separately.',
+      },
+      {
+        error: 'Sales appear twice',
+        cause: 'Shopify orders already posted revenue.',
+        fix: 'Apply receipts to the existing receivable or clearing account after checking the order postings.',
+      },
+    ],
+    steps: [
+      'Group Shopify Payments activity by payout ID. Keep third-party gateway sales separate so they do not inflate this batch.',
+      'Sum Net for the selected payout in its payment currency and check adjustments against the payout detail.',
+      'Create a worksheet with gross receipts, refunds, adjustments and processing costs. Compare the remaining clearing balance with unsettled payments.',
+    ],
+    faq: [
+      [
+        'Can I parse Shopify payout transactions here?',
+        "Prepare the journal manually. Load the bank's deposit CSV in Bank Formats to convert the cash side.",
+      ],
+      [
+        'Why does Order repeat in the payout?',
+        'One order can have multiple captures or a partial refund. Compare Type and Transaction Date before removing any row.',
+      ],
+      [
+        'Which currency should match the deposit?',
+        'Use the Currency next to Net and check the receiving account. Store prices may use a different currency.',
+      ],
+    ],
+    manual: true,
+  },
+  {
+    slug: 'etsy-statement-to-quickbooks',
+    title: 'Etsy Statement to QuickBooks | Journal Guide',
+    description:
+      'Prepare an Etsy statement for a QuickBooks journal. Identify listing charges, transaction fees and deposits and account for differences across statement periods.',
+    summary:
+      'Roll the Etsy Monthly Statement CSV forward from the opening payment account balance. Separate listing costs and customer refunds before matching each deposit to QuickBooks.',
+    headers: [
+      {
+        source: 'Date / Type',
+        target: 'Journal Date / Account',
+        note: 'Distinguish sale, refund, fee and deposit events.',
+      },
+      {
+        source: 'Title / Info',
+        target: 'Description',
+        note: 'Preserve listing and order references for fee research.',
+      },
+      {
+        source: 'Currency',
+        target: 'Currency',
+        note: 'Keep the statement currency on the SaasAnt worksheet.',
+      },
+      {
+        source: 'Amount',
+        target: 'Debits / Credits',
+        note: 'Check gross sale amounts against orders already recorded.',
+      },
+      {
+        source: 'Fees & Taxes',
+        target: 'Account',
+        note: 'Separate processing fees from taxes using the row detail.',
+      },
+      {
+        source: 'Net',
+        target: 'Amount',
+        note: 'Use signed net as a clearing check. Reverse the sign for the opposing journal line.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Listing fees disappear',
+        cause: 'A filter retained only rows with gross sale amounts.',
+        fix: 'Include fee-only rows and subtotal by Title.',
+      },
+      {
+        error: 'Monthly net differs from deposits',
+        cause: 'Unpaid activity crosses the statement boundary.',
+        fix: 'Reconcile opening and closing balances and inspect the next deposit.',
+      },
+      {
+        error: 'Fee expense is overstated',
+        cause: 'The worksheet deducted Fees & Taxes again from Net.',
+        fix: 'Rebuild from gross and fee components and use Net only as a check.',
+      },
+    ],
+    steps: [
+      'Start from the monthly statement. Mark sales and refunds separately from listing renewals, advertising and payment charges.',
+      'Add signed activity to the opening balance, subtract payouts once and compare with the closing payment account balance.',
+      'Group each fee type before matching deposits. A month can contain several payouts and a closing balance that moves into the next period.',
+    ],
+    faq: [
+      [
+        'Does the settlement tool classify Etsy titles?',
+        'Classify titles in a worksheet. Bank Formats can convert the bank CSV containing the Etsy deposits.',
+      ],
+      [
+        'Where should a listing renewal appear?',
+        'Group it with listing costs using Title and Info. Check for a separate credit if Etsy reversed the fee.',
+      ],
+      [
+        'Is an Etsy deposit another sale?',
+        'A deposit moves funds out of the payment account. Match it to the bank credit after recording the underlying activity.',
+      ],
+    ],
+    manual: true,
+  },
+  {
+    slug: 'paypal-settlement-to-xero',
+    title: 'PayPal Settlement to Xero | Mapping Guide',
+    description:
+      'Plan PayPal settlement entries for Xero with a clearing account per currency. Separate transfers, service fees and refunds before checking the ending balance.',
+    summary:
+      'Reconcile a PayPal Activity Download CSV to Xero by wallet currency. Pair exchanges and withdrawals before matching the receiving bank statement.',
+    headers: [
+      {
+        source: 'Date / Name',
+        target: '*Date / Description',
+        note: 'Record the activity date and counterparty on the manual journal.',
+      },
+      {
+        source: 'Type / Status',
+        target: '*AccountCode',
+        note: 'Review completed sales, refunds and withdrawals separately from holds.',
+      },
+      {
+        source: 'Currency',
+        target: 'Clearing ledger',
+        note: 'Reconcile each currency independently before preparing base currency journals.',
+      },
+      {
+        source: 'Gross / Fee',
+        target: 'Amount',
+        note: 'For a receipt, credit the gross amount and debit the fee expense.',
+      },
+      {
+        source: 'Net',
+        target: 'Amount',
+        note: 'Debit wallet clearing for the amount retained on a sale.',
+      },
+      {
+        source: 'Transaction ID',
+        target: '*Narration',
+        note: 'Keep the PayPal reference with each grouped entry.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Wallet balance is overstated',
+        cause: 'Pending and completed activity were both counted.',
+        fix: 'Follow status changes and include only balance-affecting movements.',
+      },
+      {
+        error: 'Withdrawal recorded as revenue',
+        cause: 'The bank credit was coded to sales.',
+        fix: 'Allocate it to PayPal clearing and match the withdrawal reference.',
+      },
+      {
+        error: 'Exchange totals do not cancel',
+        cause: 'Two currency legs were summed at face value.',
+        fix: 'Pair references and reconcile each currency using the actual conversion detail.',
+      },
+    ],
+    steps: [
+      'Filter the activity download to completed payments. Pair any conversion legs by reference and separate balances by currency.',
+      'Tie opening wallet balance plus signed Net movements to the closing balance before allocating any bank receipt.',
+      'Use a worksheet with gross, fee and net for each payment. Match withdrawals to bank deposits and carry forward any amount left in the wallet.',
+    ],
+    faq: [
+      [
+        'Can I upload PayPal Activity as a Xero journal?',
+        "Build the journal manually. For bank matching, convert the bank's payout CSV to Xero Bank CSV.",
+      ],
+      [
+        'What if one withdrawal covers several receipts?',
+        'Reconcile the wallet first. Match the withdrawal total to the bank and retain the receipt IDs in the worksheet.',
+      ],
+      [
+        'Where does the payer name go on a bank import?',
+        'Use Payee when present on the bank record. A manual journal can carry the same name in Description.',
+      ],
+    ],
+    manual: true,
+  },
 ]
-const bank=[
-['csv-to-qbo','CSV to QBO Web Connect Converter','Convert a bank CSV to a QBO Web Connect file locally. Map date, description and amount columns, check withdrawal signs and review IDs before importing.','Select the date column and choose month first or day first for ambiguous dates. Assign either a signed amount or separate debit and credit fields.','Choose QBO. Verify account and institution identifiers with the receiving software. A generated file cannot guarantee acceptance by every bank profile.','How can I avoid repeated transactions?','Retain stable FITID values from the source if available. Generated IDs use the date, amount, description and repeat count, so check overlapping periods before importing again.'],
-['csv-to-ofx','CSV to OFX Bank Statement Converter','Turn a delimited bank export into OFX locally. Check the date order, combine debit and credit fields and inspect the statement period and closing balance.','Check the detected delimiter against the preview. In a semicolon file, a comma can still be the decimal separator inside the amount.','Choose OFX and inspect DTSTART and DTEND. LEDGERBAL is included only when a closing balance is known.','Why are withdrawals positive in my CSV?','Some banks put unsigned amounts in a debit column. Select separate columns and clear the signed amount mapping to subtract those values.'],
-['ofx-to-csv','OFX to CSV Bank Transaction Converter','Extract OFX bank transactions to a spreadsheet CSV. Keep posted dates, signed amounts, names, memos and transaction identifiers together for reconciliation.','Find a familiar payment in the OFX preview. Compare its posted date and value with DTPOSTED and TRNAMT in the original statement.','Choose CSV and import FITID as text in your spreadsheet. NAME supplies the payee and MEMO supplies the description when available.','Why are most balance cells empty?','OFX frequently gives one ledger balance for a whole statement. That closing figure does not supply a running balance for every transaction.'],
-['qbo-to-csv','QBO to CSV for Spreadsheet Review','Open a QBO Web Connect statement as CSV without uploading it. Review bank transactions by date and payee and compare identifiers across repeated downloads.','Select a Web Connect file containing BANKTRANLIST. Check the first and last posted transactions to confirm the period.','Export CSV and keep an untouched copy. Sort a second copy by FITID to investigate duplicate downloads before removing any rows.','Will a QuickBooks company backup work?','No. A Web Connect statement is a transaction exchange file. It does not contain the full company chart, invoices or journal history.'],
-['mt940-to-csv','MT940 to CSV Statement Converter','Read SWIFT MT940 entries in a spreadsheet. Convert value dates, debit and credit marks, references and statement details into searchable CSV columns.','Locate the opening balance at :60F: and the first transaction at :61:. Use the value date to match the first row in the preview.','Choose CSV. Inspect :86: narratives for bank-specific subfields and keep the original statement if you need the raw structured codes.','Which date is used when two dates appear?','The converter uses the six-digit value date at the start of :61:. A four-digit entry date may follow it and is skipped.'],
-['mt940-to-qbo','MT940 to QBO Web Connect Converter','Translate MT940 statement lines into QBO Web Connect transactions. Check reversal marks, bank references and account details before saving the local file.','Check the account in :25: and the sequence in :28C:. Work with a single account and statement period at a time.','Choose QBO. Compare the sign of a debit and a reversal in the preview, then check the final amount against :62F: before import.','How are reversal marks interpreted?','RC reverses a credit and reduces the balance. RD reverses a debit and increases it. Ordinary C and D lines keep their usual signs.'],
-['camt-053-to-csv','CAMT.053 XML to CSV Converter','Flatten CAMT.053 bank statement XML into CSV. Read booking dates, signed entry amounts and remittance details without sending the XML to an online service.','Use a statement containing Stmt and Ntry records. Look for a booking date under BookgDt and check the currency attribute on Amt.','Choose CSV and compare the number of rows with the number of entries. A batch can contain several transaction details under one booked total.','Are individual batch payments split?','Each booked Ntry creates one row. The first available unstructured remittance text is used, so retain the XML for complete batch detail.'],
-['camt-053-to-qbo','CAMT.053 to QBO Web Connect Converter','Move booked CAMT.053 entries into QBO Web Connect. Review credit indicators, remittance text and entry references before preparing a QuickBooks bank import.','Check for a single account and currency in the XML. Confirm that a DBIT entry reduces the balance and a CRDT entry increases it.','Choose QBO and verify the destination account. Compare the generated FITID with NtryRef or AcctSvcrRef when your bank supplies one.','Does the output keep all XML fields?','QBO holds a smaller transaction record. Archive the original XML for party addresses, structured references and additional remittance information.'],
-['ofx-to-qbo','OFX to QBO Web Connect Converter','Convert an OFX bank download to QBO Web Connect. Preserve posted transactions and review the sign-on block and financial institution fields before import.','Open the OFX file and check its transaction list. Verify that each row has an amount and that original IDs are present where expected.','Choose QBO and set the institution ID. The output adds FI and INTU.BID data under the sign-on response while keeping bank activity in STMTRS.','Can I just rename the extension?','Renaming leaves the original sign-on data unchanged. A Web Connect reader can expect extra institution fields and may check their values.'],
-['bank-statement-format-comparison','Bank Formats Compared | CSV, OFX, QBO, MT940 and CAMT','Compare five bank statement formats for spreadsheet review, Web Connect imports and structured archives. Choose a format based on the fields you need to retain.','Start with the destination. CSV fits spreadsheet review, OFX carries bank transactions and QBO adds Web Connect identifiers.','MT940 uses compact tagged lines. CAMT.053 uses nested XML that can hold multiple details per entry. Test a sample before flattening either into a table.','Which format should I keep as an archive?','Keep the original download. A converted table makes comparison easier but can omit details unique to the original bank format.']
+const bank: Guide[] = [
+  {
+    slug: 'csv-to-qbo',
+    title: 'CSV to QBO Web Connect Converter',
+    description:
+      'Convert a bank CSV to a QBO Web Connect file locally. Map date, description and amount columns, check withdrawal signs and review IDs before importing.',
+    summary:
+      'Turn a checking CSV into QuickBooks Web Connect transactions. Verify the bank layout before creating IDs so a balance or a debit flag cannot become the imported amount.',
+    headers: [
+      {
+        source: 'Chase Details, Posting Date, Amount',
+        target: '<TRNTYPE> / <DTPOSTED> / <TRNAMT>',
+        note: 'Check DEBIT against a negative Amount. Use Description for the merchant.',
+      },
+      {
+        source: 'Wells Fargo headerless 5-column',
+        target: '<DTPOSTED> / <TRNAMT> / <MEMO>',
+        note: 'Read Date, Amount, Status, Check Number, Description in order.',
+      },
+      {
+        source: 'BofA Running Bal.',
+        target: '<LEDGERBAL>',
+        note: 'Use the last balance for reconciliation. Map Amount to the transaction.',
+      },
+      {
+        source: 'Description / FITID',
+        target: '<MEMO> / <FITID>',
+        note: 'Check the narrative and generated ID for repeat purchases.',
+      },
+      {
+        source: 'Bank ID / Account ID',
+        target: '<INTU.BID> / <ACCTID>',
+        note: "Replace example identifiers with the receiving profile's values.",
+      },
+    ],
+    errors: [
+      {
+        error: 'Amount sign conflicts with Chase Details',
+        cause: 'A DEBIT has a positive signed amount.',
+        fix: 'Compare the original Amount with the balance change and correct the mapping.',
+      },
+      {
+        error: 'First payment missing',
+        cause: 'A headerless file was treated as column names.',
+        fix: 'Verify all five Wells Fargo fields or supply explicit headers.',
+      },
+      {
+        error: 'QuickBooks cannot verify the financial institution',
+        cause: 'The institution identifier is a placeholder or unsupported.',
+        fix: "Check the supported Web Connect profile and use the bank's own download if necessary.",
+      },
+    ],
+    steps: [
+      'Select the date column and choose month first or day first for ambiguous dates. Assign either a signed amount or separate debit and credit fields.',
+      'Compare the first and last actual payments with the source after any bank summary lines are skipped.',
+      'Choose QBO. Verify account and institution identifiers with the receiving software. A generated file cannot guarantee acceptance by every bank profile.',
+    ],
+    faq: [
+      [
+        'How can I avoid repeated transactions?',
+        'Keep source references stable. Generated FITIDs include a fingerprint of date, amount, payee, description and currency. Check overlaps before importing a partial period.',
+      ],
+      [
+        'Can I use my Chase card CSV for a checking import?',
+        'Check the account type first. The generated Web Connect statement uses CHECKING, so a card account may require a native card download.',
+      ],
+      [
+        'Why is the BofA beginning balance absent?',
+        'It describes the starting position. Compare it with total activity and the ending balance separately.',
+      ],
+    ],
+  },
+  {
+    slug: 'csv-to-ofx',
+    title: 'CSV to OFX Bank Statement Converter',
+    description:
+      'Turn a delimited bank export into OFX locally. Check the date order, combine debit and credit fields and inspect the statement period and closing balance.',
+    summary:
+      'Build an OFX statement from delimited transactions. Reconcile the signed movement and confirm the ledger balance belongs to the latest posted date.',
+    headers: [
+      {
+        source: 'Date / Posting Date',
+        target: '<DTPOSTED>',
+        note: 'Verify the first eight digits as YYYYMMDD.',
+      },
+      {
+        source: 'Debit / Credit',
+        target: '<TRNAMT>',
+        note: 'A withdrawal of 12.50 produces -12.50.',
+      },
+      {
+        source: 'Payee / Description',
+        target: '<NAME> / <MEMO>',
+        note: 'Check quoted commas remain inside the narrative.',
+      },
+      {
+        source: 'FITID',
+        target: '<FITID>',
+        note: 'A usable reference prefixes the generated identifier.',
+      },
+      {
+        source: 'Balance',
+        target: '<BALAMT>',
+        note: 'The final dated row supplies the closing value when available.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Transactions land in the wrong month',
+        cause: 'A slash date was read month first.',
+        fix: 'Use a day above 12 to choose date order and recheck the range.',
+      },
+      {
+        error: 'Amount column is empty',
+        cause: 'The file split at decimal commas.',
+        fix: 'Check the separator and quote amounts that contain the delimiter.',
+      },
+      {
+        error: 'Closing balance is missing',
+        cause: 'The last dated row has no mapped balance.',
+        fix: 'Map the actual running balance or reconcile against the statement separately.',
+      },
+    ],
+    steps: [
+      'Check the detected delimiter against the preview. In a semicolon file, a comma can still be the decimal separator inside the amount.',
+      "Subtract total withdrawals from deposits and compare with the change between the bank's opening and closing balances.",
+      'Choose OFX and inspect DTSTART and DTEND. LEDGERBAL is included only when a closing balance is known.',
+    ],
+    faq: [
+      [
+        'Why are withdrawals positive in my CSV?',
+        'Some banks put unsigned amounts in a debit column. Select separate columns and clear the signed amount mapping to subtract those values.',
+      ],
+      [
+        'Does OFX require a payee in every exported row?',
+        'LocalLedger omits NAME when Payee is blank. Check MEMO for the transaction narrative.',
+      ],
+      [
+        'How are OFX period boundaries chosen?',
+        'The exporter sorts by date and uses the earliest and latest transactions. A quiet month end can fall outside that range.',
+      ],
+    ],
+  },
+  {
+    slug: 'ofx-to-csv',
+    title: 'OFX to CSV Bank Transaction Converter',
+    description:
+      'Extract OFX bank transactions to a spreadsheet CSV. Keep posted dates, signed amounts, names, memos and transaction identifiers together for reconciliation.',
+    summary:
+      'Flatten each OFX statement transaction into a spreadsheet row. Check the posted date and signed value before using the payee or memo to group spending.',
+    headers: [
+      {
+        source: '<DTPOSTED>',
+        target: 'Date',
+        note: 'Keep the calendar date from the first eight digits.',
+      },
+      {
+        source: '<TRNAMT>',
+        target: 'Amount',
+        note: 'Retain the signed value even if TRNTYPE is generic.',
+      },
+      {
+        source: '<NAME>',
+        target: 'Payee',
+        note: "Keep the bank's short name for grouping.",
+      },
+      {
+        source: '<MEMO>',
+        target: 'Description',
+        note: 'Use NAME when the memo tag is absent.',
+      },
+      {
+        source: '<FITID> / <BALAMT>',
+        target: 'FITID / Balance',
+        note: 'Keep the ID as text. The closing balance appears on the last row.',
+      },
+    ],
+    errors: [
+      {
+        error: 'No transaction rows found',
+        cause: 'The download contains balances without STMTTRN detail.',
+        fix: 'Request account activity for a period with posted movements.',
+      },
+      {
+        error: 'Payee repeats in Description',
+        cause: 'MEMO is absent and NAME supplies both fields.',
+        fix: 'Group on Payee and retain the original for narrative checks.',
+      },
+      {
+        error: 'FITID ends in zeros',
+        cause: 'A spreadsheet converted a long identifier to a number.',
+        fix: 'Reimport the untouched CSV with FITID typed as text.',
+      },
+    ],
+    steps: [
+      'Find a familiar payment in the OFX preview. Compare its posted date and value with DTPOSTED and TRNAMT in the original statement.',
+      'Count STMTTRN blocks and compare that count with CSV data rows excluding the header.',
+      'Choose CSV and import FITID as text in your spreadsheet. NAME supplies the payee and MEMO supplies the description when available.',
+    ],
+    faq: [
+      [
+        'Why are most balance cells empty?',
+        'OFX frequently gives one ledger balance for a whole statement. That closing figure does not supply a running balance for every transaction.',
+      ],
+      [
+        'Does the CSV preserve OFX timestamps?',
+        'Date contains the posted calendar day. Retain DTPOSTED from the source for time zone or time-of-day analysis.',
+      ],
+      [
+        'How do I keep check numbers?',
+        'Choose Xero Bank CSV for its Check Number column when CHECKNUM is present. The general CSV has six other fields.',
+      ],
+    ],
+  },
+  {
+    slug: 'qbo-to-csv',
+    title: 'QBO to CSV for Spreadsheet Review',
+    description:
+      'Open a QBO Web Connect statement as CSV without uploading it. Review bank transactions by date and payee and compare identifiers across repeated downloads.',
+    summary:
+      'Audit a QuickBooks Web Connect download in a worksheet. Use transaction identifiers and amounts to distinguish overlapping downloads from legitimate repeated charges.',
+    headers: [
+      {
+        source: '<BANKTRANLIST> / <STMTTRN>',
+        target: 'CSV data rows',
+        note: 'Count transactions inside the statement period.',
+      },
+      {
+        source: '<DTPOSTED> / <TRNAMT>',
+        target: 'Date / Amount',
+        note: 'Check the posted date and retain cents.',
+      },
+      {
+        source: '<NAME> / <MEMO>',
+        target: 'Payee / Description',
+        note: 'Compare the merchant label with the full narrative.',
+      },
+      {
+        source: '<FITID>',
+        target: 'FITID',
+        note: 'Use the source ID within the same bank account.',
+      },
+      {
+        source: '<INTU.BID> / <ACCTID>',
+        target: 'Archive metadata',
+        note: 'Keep these identifiers with the source file outside the CSV.',
+      },
+    ],
+    errors: [
+      {
+        error: 'No rows in a QBO file',
+        cause: 'A downloaded login page has a .qbo extension.',
+        fix: 'Inspect the file for OFX and STMTTRN and download Web Connect activity again.',
+      },
+      {
+        error: 'Duplicate payment flagged by amount',
+        cause: 'Two purchases have equal totals on the same date.',
+        fix: 'Compare FITID and receipt references before marking a duplicate.',
+      },
+      {
+        error: 'Accounts are mixed in one worksheet',
+        cause: 'The six-column CSV omits account metadata.',
+        fix: 'Export one account at a time and label each worksheet with its account suffix.',
+      },
+    ],
+    steps: [
+      'Select a Web Connect file containing BANKTRANLIST. Check the first and last posted transactions to confirm the period.',
+      'Compare the overlap by account, posted day and signed amount before grouping on the original FITID.',
+      'Export CSV and keep an untouched copy. Sort a second copy by FITID to investigate duplicate downloads before removing any rows.',
+    ],
+    faq: [
+      [
+        'Will a QuickBooks company backup work?',
+        'No. A Web Connect statement is a transaction exchange file. It does not contain the full company chart, invoices or journal history.',
+      ],
+      [
+        'Will the worksheet include QuickBooks expense categories?',
+        'Web Connect supplies bank activity. Export a ledger report from QuickBooks for assigned categories.',
+      ],
+      [
+        'Can I match two banks using FITID alone?',
+        'IDs can overlap between institutions. Keep a separate account key when combining the tables.',
+      ],
+    ],
+  },
+  {
+    slug: 'mt940-to-csv',
+    title: 'MT940 to CSV Statement Converter',
+    description:
+      'Read SWIFT MT940 entries in a spreadsheet. Convert value dates, debit and credit marks, references and statement details into searchable CSV columns.',
+    summary:
+      'Reconstruct MT940 movements from the opening balance and consecutive statement lines. Check the calculated close independently before using the CSV for cash analysis.',
+    headers: [
+      {
+        source: ':60F:',
+        target: 'Opening balance',
+        note: 'Read C as positive and D as negative before the first movement.',
+      },
+      {
+        source: ':61: value date',
+        target: 'Date',
+        note: 'Read YYMMDD ahead of the optional entry date.',
+      },
+      {
+        source: ':61: amount / reference',
+        target: 'Amount / FITID',
+        note: 'Convert decimal commas and inspect the customer reference before the slash.',
+      },
+      {
+        source: ':86:',
+        target: 'Description',
+        note: 'Review continuation lines for remittance details.',
+      },
+      {
+        source: ':62F:',
+        target: 'Balance',
+        note: 'The reported close supplies the final row balance.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Malformed MT940 :61: transaction',
+        cause: 'A wrapped export split the date or transaction code.',
+        fix: 'Retrieve the original tagged text and check the flagged line.',
+      },
+      {
+        error: 'Narrative is blank',
+        cause: 'No :86: follows the transaction.',
+        fix: 'Cross-check the :61: reference against the bank advice.',
+      },
+      {
+        error: 'Final Balance jumps unexpectedly',
+        cause: 'The reported close replaced the calculated running figure.',
+        fix: 'Check for omitted statement sequences and recompute from :60F:.',
+      },
+    ],
+    steps: [
+      'Locate the opening balance at :60F: and the first transaction at :61:. Use the value date to match the first row in the preview.',
+      'Add signed :61: amounts to the opening figure and compare with :62F: before accepting the last Balance cell.',
+      'Choose CSV. Inspect :86: narratives for bank-specific subfields and keep the original statement if you need the raw structured codes.',
+    ],
+    faq: [
+      [
+        'Which date is used when two dates appear?',
+        'The converter uses the six-digit value date at the start of :61:. A four-digit entry date may follow it and is skipped.',
+      ],
+      [
+        'Does NONREF identify a unique transfer?',
+        'It is a placeholder. Use the amount, value date and remittance advice to find the matching transfer.',
+      ],
+      [
+        'Where are intermediate opening balances read?',
+        'The parser also recognises :60M:. Check the previous :62M: for continuity across statement sections.',
+      ],
+    ],
+  },
+  {
+    slug: 'mt940-to-qbo',
+    title: 'MT940 to QBO Web Connect Converter',
+    description:
+      'Translate MT940 statement lines into QBO Web Connect transactions. Check reversal marks, bank references and account details before saving the local file.',
+    summary:
+      'Prepare a Web Connect import from one MT940 account. Follow a reversed payment through its debit or credit mark and verify the QBO transaction direction.',
+    headers: [
+      {
+        source: ':25:',
+        target: '<ACCTID>',
+        note: 'Compare the source account with the account entered for export.',
+      },
+      {
+        source: ':60F: / :62F:',
+        target: '<CURDEF> / <BALAMT>',
+        note: 'Confirm currency and closing balance sign.',
+      },
+      {
+        source: ':61: YYMMDD',
+        target: '<DTPOSTED>',
+        note: 'Check value date around a month boundary.',
+      },
+      {
+        source: ':61: D / C / RD / RC',
+        target: '<TRNAMT>',
+        note: 'D and RC reduce cash. C and RD increase it.',
+      },
+      {
+        source: ':61: reference / :86:',
+        target: '<FITID> / <MEMO>',
+        note: 'Review the generated reference and the bank narrative together.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Reversal doubles a withdrawal',
+        cause: 'An RD mark was edited to D.',
+        fix: 'Restore the original reversal mark and check for a positive QBO value.',
+      },
+      {
+        error: 'Split the report by currency',
+        cause: 'Opening and closing tags span different currency accounts.',
+        fix: 'Separate complete statement blocks before converting.',
+      },
+      {
+        error: 'Web Connect targets the wrong account',
+        cause: 'The export retained an example account number.',
+        fix: 'Compare :25: with the destination and set the correct account and institution IDs.',
+      },
+    ],
+    steps: [
+      'Check the account in :25: and the sequence in :28C:. Work with a single account and statement period at a time.',
+      'Read the currency from :60F: and check it against the output currency. Pair each reversal with its original reference.',
+      'Choose QBO. Compare the sign of a debit and a reversal in the preview, then check the final amount against :62F: before import.',
+    ],
+    faq: [
+      [
+        'How are reversal marks interpreted?',
+        'RC reverses a credit and reduces the balance. RD reverses a debit and increases it. Ordinary C and D lines keep their usual signs.',
+      ],
+      [
+        'Does :28C: become a transaction ID?',
+        'It identifies the statement sequence. Use it to detect missing files before comparing individual FITIDs.',
+      ],
+      [
+        'What happens to NONREF in QBO?',
+        'The exporter uses a generated ID with an ll prefix for placeholder references. Review repeated same-day amounts before import.',
+      ],
+    ],
+  },
+  {
+    slug: 'camt-053-to-csv',
+    title: 'CAMT.053 XML to CSV Converter',
+    description:
+      'Flatten CAMT.053 bank statement XML into CSV. Read booking dates, signed entry amounts and remittance details without sending the XML to an online service.',
+    summary:
+      'Extract posted CAMT.053 entries to CSV while retaining their bank references. Count booked entries separately from nested payment details and pending items.',
+    headers: [
+      {
+        source: '<Ntry> / <Sts><Cd>BOOK</Cd></Sts>',
+        target: 'One CSV row',
+        note: 'Only booked entries qualify. PDNG is skipped.',
+      },
+      {
+        source: '<BookgDt> / <Dt>',
+        target: 'Date',
+        note: 'A booking timestamp under DtTm also supplies a date.',
+      },
+      {
+        source: '<Amt> / <CdtDbtInd>',
+        target: 'Amount',
+        note: 'Apply DBIT as negative and CRDT as positive.',
+      },
+      {
+        source: '<RmtInf> / <Ustrd>',
+        target: 'Description',
+        note: 'Use the first unstructured message or fall back to AddtlNtryInf.',
+      },
+      {
+        source: '<NtryRef> / <AcctSvcrRef>',
+        target: 'FITID',
+        note: 'Prefer the entry reference when both exist.',
+      },
+      {
+        source: '<Bal> / CLBD',
+        target: 'Balance',
+        note: 'Check the booked closing balance on the last row of the statement.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Invalid statement XML',
+        cause:
+          'The file was truncated or contains a document type declaration.',
+        fix: 'Obtain a complete bank XML export without a DTD.',
+      },
+      {
+        error: 'Missing or invalid CdtDbtInd for amount direction',
+        cause: 'An entry has no recognised debit or credit indicator.',
+        fix: 'Check the entry-level indicator with the bank before assigning a sign.',
+      },
+      {
+        error: 'Pending entries skipped',
+        cause: 'The bank included PDNG alongside booked items.',
+        fix: 'Track pending items separately and reconcile them when booked.',
+      },
+    ],
+    steps: [
+      'Use a statement containing Stmt and Ntry records. Look for a booking date under BookgDt and check the currency attribute on Amt.',
+      'Count BOOK entries and compare their signed total with the movement between opening and closing booked balances.',
+      'Choose CSV and compare the number of rows with the number of entries. A batch can contain several transaction details under one booked total.',
+    ],
+    faq: [
+      [
+        'Are individual batch payments split?',
+        'Each booked Ntry creates one row. The first available unstructured remittance text is used, so retain the XML for complete batch detail.',
+      ],
+      [
+        'Can a booking date differ from the value date?',
+        'Yes. The CSV uses BookgDt, so compare ValDt separately for interest calculations.',
+      ],
+      [
+        'Why is the party name missing?',
+        'The first transaction detail may lack a debtor or creditor name. Inspect the original related parties and remittance fields.',
+      ],
+    ],
+  },
+  {
+    slug: 'camt-053-to-qbo',
+    title: 'CAMT.053 to QBO Web Connect Converter',
+    description:
+      'Move booked CAMT.053 entries into QBO Web Connect. Review credit indicators, remittance text and entry references before preparing a QuickBooks bank import.',
+    summary:
+      'Convert CAMT.053 booked movements to QuickBooks Web Connect. Check the account, direction and reference of each bank entry before matching it to the feed.',
+    headers: [
+      {
+        source: '<Ntry> / <Sts><Cd>BOOK</Cd></Sts>',
+        target: '<STMTTRN>',
+        note: 'One booked entry creates one bank movement.',
+      },
+      {
+        source: '<BookgDt>',
+        target: '<DTPOSTED>',
+        note: 'Verify the statement cutoff using the booking day.',
+      },
+      {
+        source: '<Amt> / <CdtDbtInd>',
+        target: '<TRNAMT> / <TRNTYPE>',
+        note: 'A DBIT becomes a negative DEBIT.',
+      },
+      {
+        source: '<NtryRef> / <AcctSvcrRef>',
+        target: '<FITID>',
+        note: 'Look for a cleaned reference prefix and a generated suffix.',
+      },
+      {
+        source: '<Ustrd> / <AddtlNtryInf>',
+        target: '<MEMO>',
+        note: 'Check the first available remittance message.',
+      },
+      {
+        source: '<Acct> / <Ccy>',
+        target: '<ACCTID> / <CURDEF>',
+        note: 'Confirm the export settings against the statement.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Empty transaction list',
+        cause: 'All entries are pending or lack BOOK status.',
+        fix: 'Request a booked statement and check the status element inside Ntry.',
+      },
+      {
+        error: 'Payment appears in two imports',
+        cause:
+          'The bank changed a reference or remittance text between downloads.',
+        fix: 'Match amount and booking date to the existing feed before adding the new ID.',
+      },
+      {
+        error: 'Batch cannot match individual invoices',
+        cause: 'Several TxDtls share one booked total.',
+        fix: 'Reconcile the batch total to a separate payment schedule.',
+      },
+    ],
+    steps: [
+      'Check for a single account and currency in the XML. Confirm that a DBIT entry reduces the balance and a CRDT entry increases it.',
+      'Compare the booked closing balance with opening cash plus the signed BOOK entries. Exclude pending debits from this check.',
+      'Choose QBO and verify the destination account. Compare the generated FITID with NtryRef or AcctSvcrRef when your bank supplies one.',
+    ],
+    faq: [
+      [
+        'Does the output keep all XML fields?',
+        'QBO holds a smaller transaction record. Archive the original XML for party addresses, structured references and additional remittance information.',
+      ],
+      [
+        'Can a pending card hold become a QBO transaction?',
+        'PDNG entries are skipped. Use a later booked statement for the final amount.',
+      ],
+      [
+        'Does the XML supply INTU.BID?',
+        'A CAMT account identifier serves a different purpose. Enter the institution value required by the Web Connect profile.',
+      ],
+    ],
+  },
+  {
+    slug: 'ofx-to-qbo',
+    title: 'OFX to QBO Web Connect Converter',
+    description:
+      'Convert an OFX bank download to QBO Web Connect. Preserve posted transactions and review the sign-on block and financial institution fields before import.',
+    summary:
+      'Rebuild an OFX checking statement for QuickBooks Web Connect. Compare the transaction list separately from the institution data added to the sign-on response.',
+    headers: [
+      {
+        source: '<DTPOSTED> / <TRNAMT>',
+        target: '<DTPOSTED> / <TRNAMT>',
+        note: 'Preserve posted day and cents. Export timestamps are rebuilt.',
+      },
+      {
+        source: '<FITID>',
+        target: '<FITID>',
+        note: 'Check the source reference prefix and generated fingerprint.',
+      },
+      {
+        source: '<NAME> / <MEMO>',
+        target: '<NAME> / <MEMO>',
+        note: 'Verify escaped characters in payee and narrative text.',
+      },
+      {
+        source: 'Bank ID setting',
+        target: '<FID> / <INTU.BID>',
+        note: 'Both use the entered bank identifier.',
+      },
+      {
+        source: '<ACCTID> / <CURDEF>',
+        target: '<ACCTID> / <CURDEF>',
+        note: 'Set account and currency explicitly before saving.',
+      },
+    ],
+    errors: [
+      {
+        error: 'QuickBooks cannot verify financial institution information',
+        cause:
+          'The chosen ID does not match a supported Web Connect institution.',
+        fix: 'Confirm the profile with the bank or use its native QBO file.',
+      },
+      {
+        error: 'Card statement linked as checking',
+        cause: 'The generated ACCTTYPE is CHECKING.',
+        fix: 'Use a card-specific bank download for credit card activity.',
+      },
+      {
+        error: 'Previously imported entries reappear',
+        cause: 'Generated FITIDs differ from the original OFX IDs.',
+        fix: 'Limit the next import to new activity and reconcile overlaps manually.',
+      },
+    ],
+    steps: [
+      'Open the OFX file and check its transaction list. Verify that each row has an amount and that original IDs are present where expected.',
+      'Compare total TRNAMT, earliest posted day and closing balance before and after conversion.',
+      'Choose QBO and set the institution ID. The output adds FI and INTU.BID data under the sign-on response while keeping bank activity in STMTRS.',
+    ],
+    faq: [
+      [
+        'Can I just rename the extension?',
+        'Renaming leaves the original sign-on data unchanged. A Web Connect reader can expect extra institution fields and may check their values.',
+      ],
+      [
+        "Will my bank's sign-on response survive unchanged?",
+        'LocalLedger builds a new response with LocalLedger as ORG. Retain the OFX file for the original sign-on details.',
+      ],
+      [
+        'What if BANKID and INTU.BID need different values?',
+        'The converter uses one bank setting for both. Request a native Web Connect file if the profile requires distinct values.',
+      ],
+    ],
+  },
+  {
+    slug: 'bank-statement-format-comparison',
+    title: 'Bank Formats Compared | CSV, OFX, QBO, MT940 and CAMT',
+    description:
+      'Compare five bank statement formats for spreadsheet review, Web Connect imports and structured archives. Choose a format based on the fields you need to retain.',
+    summary:
+      'Choose a statement format by testing one payment from download to reconciliation. Compare what survives the transfer, especially bank IDs, check numbers and batch detail.',
+    headers: [
+      {
+        source: 'CSV Date, Description, Amount',
+        target: 'Spreadsheet',
+        note: 'Map signed amounts or separate withdrawal and deposit columns.',
+      },
+      {
+        source: 'OFX <FITID> / <TRNAMT>',
+        target: 'QBO <INTU.BID>',
+        note: 'Both carry transactions. QBO adds institution identification for Web Connect.',
+      },
+      {
+        source: 'MT940 :61: / :86:',
+        target: 'Date / Description',
+        note: 'Keep the original for compact transaction codes.',
+      },
+      {
+        source: 'CAMT.053 <Ntry> / <TxDtls>',
+        target: 'Booked transaction',
+        note: 'Check batch detail before reducing an entry to one row.',
+      },
+      {
+        source: 'Xero Bank CSV',
+        target: '*Date,*Amount,Payee,Description,Reference,Check Number',
+        note: 'Use the bank template for statement matching.',
+      },
+      {
+        source: 'SaasAnt CSV',
+        target: 'Date,Description,Amount,Payee,Reference',
+        note: 'Use the signed bank layout for Transaction Pro mapping too.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Required Xero columns missing',
+        cause: 'A general CSV was mapped as a manual journal.',
+        fix: 'Select Xero Bank CSV for bank lines and verify *Date and *Amount.',
+      },
+      {
+        error: 'Check numbers lost in transfer',
+        cause: 'The SaasAnt bank layout has no dedicated check number column.',
+        fix: 'Use the Xero bank layout or retain a separate check register.',
+      },
+      {
+        error: 'Fewer records after flattening',
+        cause: 'A CAMT batch contains multiple payment details.',
+        fix: 'Compare booked entry counts and preserve the XML for allocation.',
+      },
+    ],
+    steps: [
+      'Start with the destination. CSV fits spreadsheet review, OFX carries bank transactions and QBO adds Web Connect identifiers.',
+      'Trace a check number through the destination template and confirm that the reference and signed amount remain separate.',
+      'MT940 uses compact tagged lines. CAMT.053 uses nested XML that can hold multiple details per entry. Test a sample before flattening either into a table.',
+    ],
+    faq: [
+      [
+        'Which format should I keep as an archive?',
+        'Keep the original download. A converted table makes comparison easier but can omit details unique to the original bank format.',
+      ],
+      [
+        'Which output carries the full bank narrative?',
+        'Inspect MEMO in OFX or Description in CSV. Structured MT940 and CAMT details may require the original statement.',
+      ],
+      [
+        'How do large Xero statement exports work?',
+        'LocalLedger divides bank rows into files of up to 300 transactions in source order. Record which parts you imported.',
+      ],
+    ],
+    comparison: true,
+  },
 ]
-const pdf=[
-['bank-statement-pdf-to-csv','Bank Statement PDF to CSV Converter','Extract dates, descriptions, signed amounts and balances from a text bank statement PDF. Preview each transaction locally before downloading a spreadsheet CSV.','Select a transaction in your PDF viewer and try copying it as text. A searchable statement is the best starting point.','Review the first row after each page break. The reader groups words by height and looks for dates at the left, so wrapped details may need manual edits.','Why is a transaction missing?','Rows starting with a reference can be missed. Dates without a year need a statement period or header year. Compare the row count and balance movement with the source pages.'],
-['bank-statement-pdf-to-qbo','Bank Statement PDF to QBO Web Connect','Create a QBO Web Connect file from a selectable bank statement PDF. Verify debit columns, statement dates and account identifiers in a private local preview.','Identify one known withdrawal and one deposit. Compare their signs with the movement in the printed running balance.','Choose QBO and set your institution and account fields. Inspect the generated date range and check for overlap with earlier downloads.','Where do transaction IDs come from?','A printed statement rarely exposes a bank feed ID. The export creates IDs using date, amount, description and repeat count, so repeated partial imports need extra care.'],
-['bank-statement-pdf-to-excel','Bank Statement PDF to Excel via CSV','Bring a text bank statement PDF into Excel using a local CSV download. Keep dates consistent and check that amounts and balances are recognized as numbers.','Load the PDF and inspect the extracted table. Export CSV, then use the spreadsheet import dialog to select comma as the delimiter.','Set Date to year-month-day and Amount to a decimal number. Sum the signed column before sorting and compare it with the change in balance.','Is this an XLSX workbook?','The download is CSV. Open it in Excel and save a workbook copy if you need formulas, formatting or multiple sheets.'],
-['chase-bank-of-america-wells-fargo-pdf-to-csv','Chase, Bank of America and Wells Fargo PDF to CSV','Check Chase, Bank of America and Wells Fargo PDFs for readable transaction rows. Learn when to use CSV instead and how to review separate deposit sections.','Check the specific statement layout. Look for full dates with years and see whether withdrawals and deposits appear in separate sections.','Compare each section subtotal against the extracted rows. If section headings are the only sign clue, prefer a bank-provided activity file.','Are these bank-specific templates?','No. The reader uses text position and date patterns. Layouts vary by account type and period, so try a short statement first.'],
-['client-side-financial-converters','How Client-Side Financial Converters Protect Privacy','Understand how browser-based conversion handles statements, what remains on your device and how to check network activity with a synthetic PDF sample.','Open the Network panel in browser developer tools and clear the log. Load the sample PDF and identify the static PDF and worker downloads.','Select a local file and review requests during extraction. File bytes stay in memory. Downloads remain on disk and the pass is stored in this browser.','Does local conversion mean no network traffic?','The site still loads application assets. Optional analytics can report format and row counts. Conversion itself requires no remote processing.'],
-['one-time-vs-subscription-bookkeeping-tools','One-Time vs Subscription Bookkeeping Tools','Compare a one-time conversion pass with monthly bookkeeping tools. Estimate the cost for occasional statement work and consider browser-based license storage.','Count the months in which you actually export long journals or PDF tables. Multiply those months by the monthly fee you are comparing.','Compare that total with $29 for one module or $49 for both. Factor in any need for shared accounts, synced history or automatic bank feeds.','When is the free option enough?','All bank format exports are free. For PDF and journal work the first ten rows are included, so check the preview length before choosing a pass.']
+const pdf: Guide[] = [
+  {
+    slug: 'bank-statement-pdf-to-csv',
+    title: 'Bank Statement PDF to CSV Converter',
+    description:
+      'Extract dates, descriptions, signed amounts and balances from a text bank statement PDF. Preview each transaction locally before downloading a spreadsheet CSV.',
+    summary:
+      'Extract positioned text from a bank PDF into dated CSV rows. Inspect continuation lines and use the running balance to catch a missed amount or a reversed sign.',
+    headers: [
+      {
+        source: 'Left date column',
+        target: 'Date',
+        note: 'Check DD/MM/YYYY against an unambiguous day. DD.MM.YYYY reads day first.',
+      },
+      {
+        source: 'Merchant / CARD 4821 / REF #',
+        target: 'Description',
+        note: 'Up to three eligible continuation lines can join the dated row on the same page.',
+      },
+      {
+        source: 'Withdrawals / Deposits',
+        target: 'Amount',
+        note: 'Inspect the horizontal position of unsigned figures under each heading.',
+      },
+      {
+        source: 'Running Balance',
+        target: 'Balance',
+        note: 'Previous balance plus signed movement should equal this figure.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Running balance mismatch',
+        cause: 'A debit was read as a deposit or a row was missed.',
+        fix: 'Compare the first failing row and the preceding balance with the PDF.',
+      },
+      {
+        error: 'Transaction date missing or unreadable',
+        cause: 'An amount sits on a separate undated line.',
+        fix: 'Find the full transaction in the bank activity CSV and use that source.',
+      },
+      {
+        error: 'Mixed date order',
+        cause: 'The PDF combines conflicting slash date conventions.',
+        fix: 'Separate statements by date convention and inspect an unambiguous day in each.',
+      },
+    ],
+    steps: [
+      'Select a transaction in your PDF viewer and try copying it as text. A searchable statement is the best starting point.',
+      'Locate a wrapped merchant name and verify that CARD 4821 and REF # text stayed with the preceding payment.',
+      'Review the first row after each page break. The reader groups words by height and looks for dates at the left, so wrapped details may need manual edits.',
+    ],
+    faq: [
+      [
+        'Why is a transaction missing?',
+        'Rows starting with a reference can be missed. Dates without a year need a statement period or header year. Compare the row count and balance movement with the source pages.',
+      ],
+      [
+        'Will a reference on the next page be merged?',
+        'A page boundary ends the continuation. Check the last merchant on each page for missing reference text.',
+      ],
+      [
+        'How is 05/12/2026 interpreted?',
+        'Slash dates use other dates and regional cues such as IBAN. Verify the preview against the statement period when both numbers are possible months.',
+      ],
+    ],
+  },
+  {
+    slug: 'bank-statement-pdf-to-qbo',
+    title: 'Bank Statement PDF to QBO Web Connect',
+    description:
+      'Create a QBO Web Connect file from a selectable bank statement PDF. Verify debit columns, statement dates and account identifiers in a private local preview.',
+    summary:
+      'Build Web Connect transactions from a selectable PDF after validating the printed cash movement. Review the extracted narrative before generating IDs for QuickBooks.',
+    headers: [
+      {
+        source: 'Printed Date',
+        target: '<DTPOSTED>',
+        note: 'Check December to January rollover when dates omit the year.',
+      },
+      {
+        source: 'Description / REF #',
+        target: '<MEMO>',
+        note: 'Check same-page continuation text before export.',
+      },
+      {
+        source: 'Debit / Credit',
+        target: '<TRNAMT> / <TRNTYPE>',
+        note: 'A payment reducing cash should export as a negative DEBIT.',
+      },
+      {
+        source: 'Ending Balance',
+        target: '<BALAMT>',
+        note: 'Compare the last dated row with the printed close.',
+      },
+      {
+        source: 'Account number / bank setting',
+        target: '<ACCTID> / <INTU.BID>',
+        note: 'Confirm the full identifiers separately if the PDF masks digits.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Missing running balance or amount',
+        cause: 'The rightmost figure was separated from its payment.',
+        fix: 'Check column alignment and obtain a bank CSV if values cannot be paired.',
+      },
+      {
+        error: 'Duplicate Web Connect payment',
+        cause: 'A revised PDF changed a wrapped memo and its generated ID.',
+        fix: 'Compare receipts by date and cents across the overlapping period.',
+      },
+      {
+        error: 'Wrong posting year',
+        cause: 'Short dates lack a readable statement period.',
+        fix: 'Use the complete PDF with the period header and verify both boundary dates.',
+      },
+    ],
+    steps: [
+      'Identify one known withdrawal and one deposit. Compare their signs with the movement in the printed running balance.',
+      'Recompute closing cash from the opening figure and extracted movements. Check the first payment after each page break.',
+      'Choose QBO and set your institution and account fields. Inspect the generated date range and check for overlap with earlier downloads.',
+    ],
+    faq: [
+      [
+        'Where do transaction IDs come from?',
+        'LocalLedger builds FITIDs from transaction details and currency, adding a suffix for repeats. A changed memo can produce a new ID for an old purchase.',
+      ],
+      [
+        'Can the account suffix identify my Web Connect profile?',
+        'A masked suffix helps check the account. Confirm the full account and institution settings before download.',
+      ],
+      [
+        'Is the first ten-line download a full statement?',
+        'Only if all transactions fit. Compare the exported count with the full preview before attempting reconciliation.',
+      ],
+    ],
+  },
+  {
+    slug: 'bank-statement-pdf-to-excel',
+    title: 'Bank Statement PDF to Excel via CSV',
+    description:
+      'Bring a text bank statement PDF into Excel using a local CSV download. Keep dates consistent and check that amounts and balances are recognized as numbers.',
+    summary:
+      'Bring positioned PDF text into Excel through CSV. Preserve the row order long enough to verify the running balance and confirm that Excel reads each amount as a number.',
+    headers: [
+      {
+        source: 'DD/MM/YYYY or DD.MM.YYYY',
+        target: 'Date in column A',
+        note: 'Import the converted YYYY-MM-DD field as a date.',
+      },
+      {
+        source: 'Description / CARD 4821 / REF #',
+        target: 'Description in B',
+        note: 'Keep merged reference text in a single cell.',
+      },
+      {
+        source: 'Debit / Credit',
+        target: 'Amount in C',
+        note: 'Expect signed decimal values. Check with ISNUMBER.',
+      },
+      {
+        source: 'Running Balance',
+        target: 'Balance in D',
+        note: 'For adjacent balances, test =ROUND(D2+C3-D3,2) in a spare column.',
+      },
+    ],
+    errors: [
+      {
+        error: 'SUM ignores transactions',
+        cause: 'Excel imported dot decimals as text.',
+        fix: 'Choose a decimal-point locale for Amount and Balance in the import dialog.',
+      },
+      {
+        error: 'All fields appear in column A',
+        cause: 'Excel expected a semicolon delimiter.',
+        fix: 'Use From Text/CSV and explicitly select comma.',
+      },
+      {
+        error: 'Balance check fails after sorting',
+        cause: 'Rows no longer follow the printed sequence.',
+        fix: 'Restore the original order and recalculate before sorting a copy.',
+      },
+    ],
+    steps: [
+      'Load the PDF and inspect the extracted table. Export CSV, then use the spreadsheet import dialog to select comma as the delimiter.',
+      'Inspect a decimal comma amount and a DD.MM.YYYY date before import. Compare the preview with the printed values.',
+      'Set Date to year-month-day and Amount to a decimal number. Sum the signed column before sorting and compare it with the change in balance.',
+    ],
+    faq: [
+      [
+        'Is this an XLSX workbook?',
+        'The download is CSV. Open it in Excel and save a workbook copy if you need formulas, formatting or multiple sheets.',
+      ],
+      [
+        'How do I count numeric amounts?',
+        'Compare COUNT on the Amount column with the number of extracted payments. Investigate blanks and text values.',
+      ],
+      [
+        'Why does a December date display as May?',
+        'Compare the ISO date in CSV with the PDF first. Correct the source date interpretation before changing Excel formatting.',
+      ],
+    ],
+  },
+  {
+    slug: 'chase-bank-of-america-wells-fargo-pdf-to-csv',
+    title: 'Chase, Bank of America and Wells Fargo PDF to CSV',
+    description:
+      'Check Chase, Bank of America and Wells Fargo PDFs for readable transaction rows. Learn when to use CSV instead and how to review separate deposit sections.',
+    summary:
+      'Review Chase, Bank of America and Wells Fargo PDF sections before combining transactions into CSV. Use section totals for grouped statements and running balances for chronological activity.',
+    headers: [
+      {
+        source: 'Chase Deposits and Additions',
+        target: 'Amount',
+        note: 'Tie positive rows to the section total.',
+      },
+      {
+        source: 'Chase ATM & Debit Card Withdrawals',
+        target: 'Description / Amount',
+        note: 'Verify card details and negative signs when amounts print unsigned.',
+      },
+      {
+        source: 'BofA Deposits and other additions',
+        target: 'Date / Amount',
+        note: 'Compare deposit dates with the bank activity file.',
+      },
+      {
+        source: 'BofA Withdrawals and other subtractions',
+        target: 'Amount',
+        note: 'Check fees and checks separately if listed outside this section.',
+      },
+      {
+        source: 'Wells Fargo Transaction history',
+        target: 'Date / Description',
+        note: 'Check multi-line payee text before the next dated row.',
+      },
+      {
+        source: 'Wells Fargo Ending daily balance',
+        target: 'Balance',
+        note: 'Compare the last movement of the day with the daily close.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Chase withdrawals appear positive',
+        cause: 'Only the heading indicates direction.',
+        fix: 'Use the Chase CSV and check Details against signed Amount.',
+      },
+      {
+        error: 'BofA deposit total is inflated',
+        cause: 'A summary figure was included with activity.',
+        fix: 'Compare dated additions only or use the CSV table below Summary Amt.',
+      },
+      {
+        error: 'Wells Fargo balance appears incomplete',
+        cause: 'Only the final transaction of each day shows a balance.',
+        fix: 'Reconcile daily totals or use the five-column bank CSV for activity.',
+      },
+    ],
+    steps: [
+      'Check the specific statement layout. Look for full dates with years and see whether withdrawals and deposits appear in separate sections.',
+      'Check one debit in each section, including checks and card withdrawals. Inspect wrapped CARD 4821 or REF # lines for an accidental row break.',
+      'Compare each section subtotal against the extracted rows. If section headings are the only sign clue, prefer a bank-provided activity file.',
+    ],
+    faq: [
+      [
+        'Are these bank-specific templates?',
+        'No. The reader uses text position and date patterns. Layouts vary by account type and period, so try a short statement first.',
+      ],
+      [
+        'Can I merge Chase checks with card spending immediately?',
+        'Check each section subtotal first. Preserve check numbers separately if the printed layout puts them before dates.',
+      ],
+      [
+        'Which BofA figure should match the final CSV balance?',
+        'Use the ending statement balance for the same account and period. Available funds may include pending items.',
+      ],
+    ],
+  },
+  {
+    slug: 'client-side-financial-converters',
+    title: 'How Client-Side Financial Converters Protect Privacy',
+    description:
+      'Understand how browser-based conversion handles statements, what remains on your device and how to check network activity with a synthetic PDF sample.',
+    summary:
+      'Audit a file conversion in the browser with a sample statement. Distinguish the requests that load the application from the local work that reads rows and creates a download.',
+    headers: [
+      {
+        source: 'File selection',
+        target: 'Browser memory vs server upload',
+        note: 'The local reader consumes selected bytes in the tab. An upload service sends a copy to its endpoint.',
+      },
+      {
+        source: 'FITID generation',
+        target: 'Local export vs cloud connector sync',
+        note: 'The browser derives identifiers from transaction fields. A connected feed may use provider IDs.',
+      },
+      {
+        source: 'Journal mapping',
+        target: 'Local CSV vs remote posting',
+        note: 'Review downloaded debit and credit lines before choosing where to import them.',
+      },
+      {
+        source: 'Conversion event',
+        target: 'Telemetry vs file contents',
+        note: 'Events can report module, format and row count. Inspect payloads separately from asset requests.',
+      },
+      {
+        source: 'Download',
+        target: 'Device storage',
+        note: 'Closing the tab leaves saved CSV and QBO files on disk.',
+      },
+    ],
+    errors: [
+      {
+        error: 'PDF worker fails to load',
+        cause: 'A network filter blocked a static asset.',
+        fix: 'Identify the failed worker request and test the sample with approved asset access.',
+      },
+      {
+        error: 'Imported file exposes client details',
+        cause: 'A memo or payee remained in the exported CSV.',
+        fix: 'Review Description and Payee before sharing a working copy.',
+      },
+      {
+        error: 'Duplicate rows after a local import',
+        cause: 'A cloud feed already synced the same period.',
+        fix: 'Compare the feed cutoff with local transaction dates and import only missing activity.',
+      },
+    ],
+    steps: [
+      'Open the Network panel in browser developer tools and clear the log. Load the sample PDF and identify the static PDF and worker downloads.',
+      'Inspect request payloads for a distinctive sample memo. Check that analytics reports only permitted event data and no transaction text.',
+      'Select a local file and review requests during extraction. File bytes stay in memory. Downloads remain on disk and the pass is stored in this browser.',
+    ],
+    faq: [
+      [
+        'Does local conversion mean no network traffic?',
+        'The site still loads application assets. Optional analytics can report format and row counts. Conversion itself requires no remote processing.',
+      ],
+      [
+        'Does closing the tab remove downloaded statements?',
+        'Saved files remain in the download folder. Check whether the folder syncs to another device.',
+      ],
+      [
+        'Can a local journal update my books automatically?',
+        'The converter prepares a file. Posting happens when you import it into your chosen accounting system.',
+      ],
+    ],
+    comparison: true,
+  },
+  {
+    slug: 'one-time-vs-subscription-bookkeeping-tools',
+    title: 'One-Time vs Subscription Bookkeeping Tools',
+    description:
+      'Compare a one-time conversion pass with monthly bookkeeping tools. Estimate the cost for occasional statement work and consider browser-based license storage.',
+    summary:
+      'Compare the cost of a recurring connector with the exports you actually need. Count PDF rows and journal lines separately, then decide whether scheduled syncing is part of the job.',
+    headers: [
+      {
+        source: 'Bank Formats',
+        target: '$0',
+        note: 'Full bank exports include all rows regardless of statement length.',
+      },
+      {
+        source: 'Settlement journals / PDF statements',
+        target: 'Free preview',
+        note: 'Each free download includes the first 10 lines. Check journal balance before import.',
+      },
+      {
+        source: 'Single Module Pass',
+        target: '$29 one-time',
+        note: 'Choose settlement journals or PDF statements for full exports.',
+      },
+      {
+        source: 'All-Access Lifetime Pass',
+        target: '$49 one-time',
+        note: 'Compare with two single passes if both workflows need full files.',
+      },
+      {
+        source: 'Recurring subscription',
+        target: 'Monthly price x billed months',
+        note: 'Include minimum terms and check whether automated feeds are included.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Journal import fails to balance',
+        cause: 'The first ten lines omit an offsetting entry.',
+        fix: 'Check the complete preview and use a full balanced journal.',
+      },
+      {
+        error: 'PDF download stops at ten rows',
+        cause: 'The active single pass covers settlements.',
+        fix: 'Check Manage license for the PDF module in this browser.',
+      },
+      {
+        error: 'Pass appears missing on another device',
+        cause: 'Access is stored in the original browser profile.',
+        fix: 'Check the original profile and its license status before comparing purchase options.',
+      },
+    ],
+    steps: [
+      'Count the months in which you actually export long journals or PDF tables. Multiply those months by the monthly fee you are comparing.',
+      'List the modules that exceed ten lines and check whether the same browser will handle each close.',
+      'Compare that total with $29 for one module or $49 for both. Factor in any need for shared accounts, synced history or automatic bank feeds.',
+    ],
+    faq: [
+      [
+        'When is the free option enough?',
+        'All bank format exports are free. For PDF and journal work the first ten rows are included, so check the preview length before choosing a pass.',
+      ],
+      [
+        'Does a pass include scheduled bank syncing?',
+        'LocalLedger converts files on demand. Price a connected feed separately if scheduled retrieval is required.',
+      ],
+      [
+        'What does Early Access Preview mean here?',
+        'The preview unlock records access in the current browser. Treat the displayed pass prices as comparison figures when using that option.',
+      ],
+    ],
+    comparison: true,
+  },
 ]
-export const labels=['Settlement journals','Bank formats','PDF statements']
-export const guides=[settlement,bank,pdf].flatMap((group,index)=>group.map(([slug,title,description,step,note,q,a],i)=>{
- const module=['settlement','bank','pdf'][index]
- const roadmap=index===0&&i>=5
- const steps=[step,roadmap?'Use a supported sample to study the journal layout. Keep your own platform report in a separate worksheet.':['Check the category totals in the preview. Compare the debit and credit columns and investigate any red rows before exporting.','Open Bank formats and load the source or a sample. Check the earliest date, a withdrawal and a deposit before choosing the destination.','Open PDF statements and try the sample to see how a selectable statement is read. Compare the preview with the original page before saving.'][index],note]
- return {slug,title,description,module,index,roadmap,steps,faq:[[q,a],index===0?['How do I check the journal before import?','Compare total debits with total credits, match the bank line with the transfer and check each account name or code against your ledger.']:index===1?['Is there a limit on statement rows?','All five bank formats include full export for free. Very large files are limited by available browser memory.']:['Does the PDF reader support scans?','It reads positioned text only. A photo or an image-only page has no text coordinates for the reader to use.'],['Can I preview without an account?',index===1?'Yes. Try any of the five bank samples or select a local statement to inspect its rows.':'Yes. The full preview is free. The free download includes up to ten lines. Check the complete preview before using a partial file.']]}
-}))
-export const urls=[base+'/',...guides.map(g=>base+'/'+g.slug+'/')]
-export function meta(title:string,description:string,slug=''){
- const url=base+'/'+(slug?slug+'/':''),images=[base+'/og-localledger.png']
- return {title,description,alternates:{canonical:url},openGraph:{title,description,url,images,type:'website' as const},twitter:{card:'summary_large_image' as const,title,description,images}}
+
+export const guides = [settlement, bank, pdf].flatMap((group, index) =>
+  group.map((guide) => ({
+    ...guide,
+    index,
+    module: ['settlement', 'bank', 'pdf'][index],
+  })),
+)
+export const urls = [
+  base + '/',
+  ...guides.map((g) => base + '/' + g.slug + '/'),
+]
+export function meta(title: string, description: string, slug = '') {
+  const url = base + '/' + (slug ? slug + '/' : ''),
+    images = [base + '/og-localledger.png']
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, images, type: 'website' as const },
+    twitter: {
+      card: 'summary_large_image' as const,
+      title,
+      description,
+      images,
+    },
+  }
 }

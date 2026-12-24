@@ -1,0 +1,98 @@
+import { expect, it } from 'vitest'
+import {
+  guides,
+  urls,
+  homeFAQ,
+  homeTitle,
+  homeDescription,
+} from '../src/lib/seo'
+import sitemap from '../src/app/sitemap'
+
+it('publishes all 25 original canonical routes', () => {
+  const origin = 'https://getlocalledger.pages.dev/'
+  expect(urls).toHaveLength(25)
+  expect(urls.every((url) => url.startsWith(origin))).toBe(true)
+  expect(sitemap().map((entry) => entry.url)).toEqual(urls)
+  expect(urls.map((url) => url.slice(origin.length)).sort()).toEqual(
+    [
+      '',
+      'amazon-settlement-to-quickbooks/',
+      'amazon-settlement-to-xero/',
+      'amazon-new-settlement-report-format/',
+      'stripe-payouts-to-quickbooks/',
+      'stripe-fees-refunds-journal-entry/',
+      'shopify-payouts-to-quickbooks/',
+      'etsy-statement-to-quickbooks/',
+      'paypal-settlement-to-xero/',
+      'csv-to-qbo/',
+      'csv-to-ofx/',
+      'ofx-to-csv/',
+      'qbo-to-csv/',
+      'mt940-to-csv/',
+      'mt940-to-qbo/',
+      'camt-053-to-csv/',
+      'camt-053-to-qbo/',
+      'ofx-to-qbo/',
+      'bank-statement-format-comparison/',
+      'bank-statement-pdf-to-csv/',
+      'bank-statement-pdf-to-qbo/',
+      'bank-statement-pdf-to-excel/',
+      'chase-bank-of-america-wells-fargo-pdf-to-csv/',
+      'client-side-financial-converters/',
+      'one-time-vs-subscription-bookkeeping-tools/',
+    ].sort(),
+  )
+})
+
+it('provides distinct metadata and questions across 24 guides', () => {
+  expect(guides).toHaveLength(24)
+  for (const key of ['slug', 'title', 'description', 'summary'] as const)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(24)
+  const sets = guides.map((g) =>
+    g.faq.map(([q]) => q.trim().toLowerCase()).sort(),
+  )
+  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(24)
+  const questions = sets.flat()
+  expect(new Set(questions).size).toBe(questions.length)
+})
+
+it.each(guides)(
+  'has complete mapping and troubleshooting content for $slug',
+  (g) => {
+    expect(g.headers.length).toBeGreaterThanOrEqual(4)
+    expect(g.headers.length).toBeLessThanOrEqual(6)
+    expect(g.errors.length).toBeGreaterThanOrEqual(3)
+    expect(g.errors.length).toBeLessThanOrEqual(4)
+    expect(g.steps.length).toBeGreaterThanOrEqual(3)
+    expect(g.steps.length).toBeLessThanOrEqual(4)
+    expect(g.faq).toHaveLength(3)
+    const fields = [
+      g.summary,
+      ...g.steps,
+      ...g.headers.flatMap((h) => [h.source, h.target, h.note]),
+      ...g.errors.flatMap((e) => [e.error, e.cause, e.fix]),
+      ...g.faq.flat(),
+    ]
+    for (const field of fields) expect(field.trim()).not.toBe('')
+  },
+)
+
+it('keeps landing copy and structured data free of unsupported wording and hosts', () => {
+  const content = JSON.stringify({
+    guides,
+    homeFAQ,
+    homeTitle,
+    homeDescription,
+    urls,
+  })
+  for (const pattern of [
+    /coming soon/i,
+    /simulated/i,
+    /\btrial\b/i,
+    /\u2014|\u2013/,
+    /localledger\.com/i,
+    /(?<!get)localledger\.pages\.dev/i,
+    /roadmap/i,
+  ])
+    expect(content).not.toMatch(pattern)
+})

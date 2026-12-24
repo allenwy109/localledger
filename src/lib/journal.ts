@@ -1,4 +1,12 @@
-import { csv, dateISO, money, readCSV, widthError } from './common'
+import {
+  csv,
+  csvParts,
+  singleCurrency,
+  dateISO,
+  money,
+  readCSV,
+  widthError,
+} from './common'
 export const defaults: Record<string, string[]> = {
   Sales: ['Sales', '4000'],
   Shipping: ['Shipping income', '4010'],
@@ -10,7 +18,12 @@ export const defaults: Record<string, string[]> = {
   'Other fees': ['Marketplace fees', '6120'],
   Reserve: ['Reserve', '1150'],
   Other: ['Suspense', '9999'],
-  Bank: ['Checking', '1000'],
+  Bank: ['Checking', '1090'],
+  'Refund tax': ['Sales tax payable (refunds)', '2105'],
+  'Refund shipping': ['Shipping refunds', '4015'],
+  'A-to-z Guarantee': ['Amazon A-to-z Guarantee claims', '6145'],
+  'Liquidations proceeds': ['Amazon liquidations proceeds', '4040'],
+  'Liquidations fees': ['Amazon liquidations fees', '6125'],
   'Stripe clearing': ['Stripe clearing', '1100'],
   'Processing fees': ['Processing fees', '6130'],
   Chargebacks: ['Chargebacks', '6140'],
@@ -18,13 +31,25 @@ export const defaults: Record<string, string[]> = {
 }
 export function classify(type: string, desc: string, transaction: string) {
   const key = (type + ' ' + desc + ' ' + transaction).toLowerCase()
+  // ShippingChargeback is a shipping component, not a payment dispute.
+  if (/chargeback/.test(key.replaceAll('shippingchargeback', '')))
+    return 'Chargebacks'
+  if (/guarantee/.test(key)) return 'A-to-z Guarantee'
+  if (/liquidation/.test(key))
+    return /fee|brokerage|referral|commission/.test(key)
+      ? 'Liquidations fees'
+      : 'Liquidations proceeds'
+  const refund = /refund|return/i.test(transaction)
+  const component = type + ' ' + desc
+  if (refund && /tax/i.test(component)) return 'Refund tax'
+  if (refund && /shipping|delivery/i.test(component)) return 'Refund shipping'
   if (type.toLowerCase() === 'other' && desc.toLowerCase() === 'reimbursement')
     return 'Adjustments'
   if (/reserve/.test(key)) return 'Reserve'
   if (/fba|fulfillment/.test(key)) return 'FBA fees'
   if (/commission|selling fee/.test(key)) return 'Selling fees'
   if (/fee/.test(key)) return 'Other fees'
-  if (/refund|return/.test(transaction.toLowerCase())) return 'Refunds'
+  if (refund) return 'Refunds'
   if (/promotion|rebate|discount/.test(key)) return 'Promotions/Rebates'
   if (/tax/.test(key)) return 'Tax'
   if (/shipping|delivery/.test(key)) return 'Shipping'
@@ -70,6 +95,8 @@ export function journal(text: string) {
       name === k.replace(/[-_]/g, '') ? [i] : [],
     ),
   )
+  const currencyColumn = keys.indexOf('currency')
+  const currency = singleCurrency(rows.map((row) => row[currencyColumn]))
   const seen = new Map<string, number>()
   let priority = Infinity
   const lines: Line[] = [],
@@ -77,7 +104,6 @@ export function journal(text: string) {
     categories = new Map<string, number>()
   let id = '',
     date = '',
-    currency = '',
     count = 0,
     expected: number | undefined,
     summaryRow = 0,
@@ -115,10 +141,6 @@ export function journal(text: string) {
       priority = rank
       return true
     })
-    const code = get('currency').toUpperCase()
-    currency ||= code
-    if (currency && code && currency !== code)
-      throw Error('Split the report by currency first.')
     id ||= get('settlement-id', 'payout_id', 'id', 'balance_transaction_id')
     if (amazon && get('settlement-id') && get('settlement-id') !== id)
       throw Error('Use one settlement ID at a time.')
@@ -179,8 +201,13 @@ export function journal(text: string) {
           'Unmapped Amazon category: ' +
             [get('amount-type'), get('amount-description')].join(' '),
         )
-      categories.set(account, (categories.get(account) || 0) + amount)
+      const subtotal = (categories.get(account) || 0) + amount
       deposit += amount
+      if (!Number.isSafeInteger(subtotal) || !Number.isSafeInteger(deposit))
+        throw Error(
+          'Settlement totals exceed the safe range for integer cents.',
+        )
+      categories.set(account, subtotal)
       count++
     } else {
       const type = get('type', 'reporting_category').toLowerCase()
@@ -248,6 +275,8 @@ export function journal(text: string) {
       )
   }
   const sums = totals(lines)
+  if (!Number.isSafeInteger(sums.debit) || !Number.isSafeInteger(sums.credit))
+    throw Error('Journal totals exceed the safe range for integer cents.')
   if (!lines.length && !issues.length)
     issues.push('No valid journal entries found. Check the amount columns.')
   if (!date)
@@ -270,9 +299,16 @@ export function journal(text: string) {
     ...sums,
   }
 }
-export const fixed = (n: number) => (n / 100).toFixed(2)
+export const fixed = (n: number) => {
+  // Dividing large integer cents by 100 can lose a cent before formatting.
+  if (!Number.isSafeInteger(n)) return (n / 100).toFixed(2)
+  const digits = String(Math.abs(n)).padStart(3, '0')
+  return (n < 0 ? '-' : '') + digits.slice(0, -2) + '.' + digits.slice(-2)
+}
 export const qboHeader =
   'Journal No,Journal Date,Memo,Account,Debits,Credits,Description,Name'
+export const saasantHeader =
+  'JournalNo,JournalDate,AccountName,Amount,Description,Name,Currency'
 export const xeroHeader =
   '*Narration,*Date,Description,*AccountCode,*TaxRate,Amount,TrackingName1,TrackingOption1,TrackingName2,TrackingOption2'
 export function journalBlocked(j: ReturnType<typeof journal>) {
@@ -289,41 +325,117 @@ export function journalBlocked(j: ReturnType<typeof journal>) {
 export function exportJournal(
   j: ReturnType<typeof journal>,
   map: typeof defaults,
-  xero: boolean,
+  target: boolean | 'qbo' | 'xero' | 'saasant',
   limit = Infinity,
 ) {
   if (journalBlocked(j))
     throw Error('Export blocked. Resolve the journal errors first.')
   const [year, month, day] = j.date.split('-'),
     memo = j.format + ' ' + j.id
+  const xero = target === true || target === 'xero'
+  const usDate = [month, day, year].join('/')
+  const header = xero
+    ? xeroHeader
+    : target === 'saasant'
+      ? saasantHeader
+      : qboHeader
   return csv([
-    (xero ? xeroHeader : qboHeader).split(','),
-    ...j.lines
-      .slice(0, limit)
-      .map((l) =>
-        xero
-          ? [
-              memo,
-              [day, month, year].join('/'),
-              l.description,
-              map[l.account][1],
-              'No Tax',
-              fixed(l.debit - l.credit),
-              '',
-              '',
-              '',
-              '',
-            ]
-          : [
-              j.id,
-              [month, day, year].join('/'),
-              memo,
-              map[l.account][0],
-              l.debit ? fixed(l.debit) : '',
-              l.credit ? fixed(l.credit) : '',
-              l.description,
-              '',
-            ],
-      ),
+    header.split(','),
+    ...j.lines.slice(0, limit).map((l) => {
+      const [name, code] = map[l.account]
+      const amount = fixed(l.debit - l.credit)
+      if (xero)
+        return [
+          memo,
+          [day, month, year].join('/'),
+          l.description,
+          code,
+          'No Tax',
+          amount,
+          '',
+          '',
+          '',
+          '',
+        ]
+      if (target === 'saasant')
+        return [
+          j.id,
+          usDate,
+          name,
+          amount,
+          l.description,
+          '',
+          j.currency || 'USD',
+        ]
+      return [
+        j.id,
+        usDate,
+        memo,
+        name,
+        l.debit ? fixed(l.debit) : '',
+        l.credit ? fixed(l.credit) : '',
+        l.description,
+        '',
+      ]
+    }),
   ])
+}
+
+// Each valid Stripe transaction has two or three nonzero postings, so its
+// first return to zero is exactly the end of the transaction.
+function balancedParts(lines: Line[], maxRows: number) {
+  const parts: Line[][] = []
+  let part: Line[] = []
+  let group: Line[] = []
+  let net = 0
+  const bridge = (amount: number): Line => ({
+    account: 'Bank',
+    description: 'Journal split clearing',
+    debit: Math.max(amount, 0),
+    credit: Math.max(-amount, 0),
+  })
+  for (const line of lines) {
+    group.push(line)
+    net += line.debit - line.credit
+    if (net === 0) {
+      if (part.length + group.length > maxRows) {
+        parts.push(part)
+        part = []
+      }
+      part.push(...group)
+      group = []
+    } else if (group.length === maxRows) {
+      // Reserve the last slot for clearing and reverse it in the next part.
+      if (part.length) parts.push(part)
+      part = []
+      group.pop()
+      const carry = net - (line.debit - line.credit)
+      parts.push([...group, bridge(-carry)])
+      group = [bridge(carry), line]
+    }
+  }
+  if (group.length) throw Error('Unbalanced journal part.')
+  if (part.length) parts.push(part)
+  return parts
+}
+
+export function exportXeroBatches(
+  j: ReturnType<typeof journal>,
+  map: typeof defaults,
+  limit = Infinity,
+  maxRows = 300,
+) {
+  if (journalBlocked(j))
+    throw Error('Export blocked. Resolve the journal errors first.')
+  if (!Number.isInteger(maxRows) || maxRows < 3 || maxRows > 300)
+    throw Error('Choose a journal part size from 3 to 300.')
+  const lines = j.lines.slice(0, limit)
+  if (!totals(lines).balanced) throw Error('The selected lines do not balance.')
+  const parts = balancedParts(lines, maxRows)
+  return csvParts(
+    'localledger-journal',
+    parts.map((lines) =>
+      exportJournal({ ...j, lines, ...totals(lines) }, map, 'xero'),
+    ),
+  )
 }

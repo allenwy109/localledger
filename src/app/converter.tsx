@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   ArrowRightLeft,
   CloudOff,
@@ -19,11 +19,15 @@ import {
   journal,
   defaults,
   exportJournal,
+  exportXeroBatches,
   journalBlocked,
 } from '../lib/journal'
 import { amazon, stripe, bankSample } from '../lib/samples'
 import {
+  bankCsvCurrency,
   columns,
+  exportFormats,
+  exportXeroBankBatches,
   formats,
   parseBank,
   serialize,
@@ -42,7 +46,7 @@ const tabs = [
     label: 'Settlements',
     icon: ReceiptText,
     title: 'Settlement to journal entries',
-    text: 'Turn Amazon and Stripe reports into QuickBooks Online or Xero journal entries.',
+    text: 'Turn Amazon and Stripe reports into journal entries for QuickBooks Online, Xero, SaasAnt or Transaction Pro.',
     accept: '.csv,.tsv,.txt',
     samples: ['Amazon V2', 'Stripe'],
   },
@@ -59,7 +63,7 @@ const tabs = [
     id: 'pdf',
     label: 'PDF statements',
     icon: FileText,
-    title: 'PDF to CSV or QBO',
+    title: 'PDF statement converter',
     text: 'Text-based PDFs only (no scanned image OCR)',
     accept: '.pdf',
     samples: ['Try Sample PDF'],
@@ -80,12 +84,21 @@ function Amount({ value }: { value?: number }) {
     </td>
   )
 }
-function save(data: string, extension: string, preview = false) {
+function isCsvPreset(format: string) {
+  return ['CSV', 'Xero', 'SaasAnt'].includes(format)
+}
+function exportLabel(format: string, journal: boolean) {
+  if (format === 'SaasAnt') return 'SaasAnt / Transaction Pro CSV'
+  if (format === 'Xero')
+    return journal ? 'Xero Manual Journal CSV' : 'Xero Bank CSV'
+  return journal ? 'QuickBooks Journal CSV' : format
+}
+function save(data: string, filename: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(
     new Blob([data], { type: 'application/octet-stream' }),
   )
-  a.download = (preview ? 'localledger-preview.' : 'localledger.') + extension
+  a.download = filename
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
@@ -165,11 +178,20 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     window.addEventListener('pageshow', refresh)
     return () => window.removeEventListener('pageshow', refresh)
   }, [module, bank])
-  const rows = source && fields ? mapped(source, fields, order) : transactions
+  const rows = useMemo(
+    () => (source && fields ? mapped(source, fields, order) : transactions),
+    [source, fields, order, transactions],
+  )
   const issues = j ? j.issues : transactionErrors(rows)
   const blocked = j ? journalBlocked(j) : issues.length > 0
   const limit = unlocked ? Infinity : 10
   const partial = (j?.lines.length ?? rows.length) > limit
+  const largeXero =
+    (j || output === 'Xero') && (j?.lines.length ?? rows.length) > 300
+  const parts = useMemo(() => {
+    if (blocked || partial || !largeXero) return []
+    return j ? exportXeroBatches(j, mapping) : exportXeroBankBatches(rows)
+  }, [blocked, partial, largeXero, j, mapping, rows])
   function reset() {
     setJournal(undefined)
     setTx([])
@@ -212,6 +234,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
           format = sample || detect(text)
           if (format === 'CSV') {
             const data = readCSV(text)
+            bankCsvCurrency(data.headers, data.rows)
             setSource(data)
             setFields(columns(data.headers, data.rows))
             count = data.rows.length
@@ -236,23 +259,33 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
       setBusy(false)
     }
   }
-  function download(format: string) {
+  function download(format: string, part?: (typeof parts)[number]) {
     if (blocked) return
     try {
       setError('')
-      const data = j
-        ? exportJournal(j, mapping, format === 'Xero', limit)
-        : serialize(
-            rows.slice(0, limit),
-            format,
-            currency,
-            account || undefined,
-            institution || undefined,
-          )
+      const preset =
+        format === 'Xero' ? 'xero' : format === 'SaasAnt' ? 'saasant' : 'qbo'
+      const data = part
+        ? part.csv
+        : j
+          ? exportJournal(j, mapping, preset, limit)
+          : serialize(
+              rows.slice(0, limit),
+              format,
+              currency,
+              account || undefined,
+              institution || undefined,
+            )
+      const extension =
+        j || isCsvPreset(format)
+          ? 'csv'
+          : format === 'CAMT.053'
+            ? 'xml'
+            : format.toLowerCase()
       save(
         data,
-        j ? 'csv' : format === 'CAMT.053' ? 'xml' : format.toLowerCase(),
-        partial,
+        part?.filename ??
+          (partial ? 'localledger-preview.' : 'localledger.') + extension,
       )
       if (!unlocked || bank) track('export_free', { module, format })
     } catch (e) {
@@ -371,7 +404,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                     <thead>
                       <tr>
                         <th>Category</th>
-                        <th>QBO account name</th>
+                        <th>QuickBooks / SaasAnt account name</th>
                         <th>Xero account code</th>
                       </tr>
                     </thead>
@@ -525,12 +558,14 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                     value={output}
                     onChange={(e) => setOutput(e.target.value)}
                   >
-                    {(bank ? formats : ['CSV', 'QBO']).map((f) => (
-                      <option key={f}>{f}</option>
+                    {exportFormats.map((f) => (
+                      <option value={f} key={f}>
+                        {exportLabel(f, false)}
+                      </option>
                     ))}
                   </select>
                 </label>
-                {output !== 'CSV' && (
+                {!isCsvPreset(output) && (
                   <>
                     <label>
                       Currency
@@ -586,19 +621,50 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
               <a href="#pricing">Unlock full exports</a>
             </p>
           )}
+          {j?.lines.some((l) => l.account === 'Bank') && (
+            <p>
+              For Xero manual journals, map Bank to a clearing account (default
+              1090). Xero does not accept direct postings to a bank account.
+            </p>
+          )}
+          {!blocked && largeXero && (
+            <section role="alert" className="bad validation">
+              <h3>Xero export exceeds 300 rows</h3>
+              {partial ? (
+                'The full export will be split into separate files.'
+              ) : (
+                <>
+                  Download and import all {parts.length} files once each, in
+                  order. {j && 'Each journal file balances independently.'}
+                </>
+              )}
+            </section>
+          )}
           <div className="flex gap-3 flex-wrap mt-4">
-            {(j ? ['QBO', 'Xero'] : [output]).map((f) => (
-              <button
-                className="primary"
-                key={f}
-                disabled={blocked}
-                onClick={() => download(f)}
-              >
-                <Download size={17} />
-                {partial && j ? 'Preview' : 'Export'}{' '}
-                {j ? (f === 'QBO' ? 'QuickBooks CSV' : 'Xero CSV') : f}
-              </button>
-            ))}
+            {(j ? ['QBO', 'Xero', 'SaasAnt'] : [output]).map((f) =>
+              f === 'Xero' && parts.length ? (
+                parts.map((part, index) => (
+                  <button
+                    className="primary"
+                    key={part.filename}
+                    onClick={() => download(f, part)}
+                  >
+                    <Download size={17} />
+                    {exportLabel(f, !!j)} part {index + 1} of {parts.length}
+                  </button>
+                ))
+              ) : (
+                <button
+                  className="primary"
+                  key={f}
+                  disabled={blocked}
+                  onClick={() => download(f)}
+                >
+                  <Download size={17} />
+                  {partial && j ? 'Preview' : 'Export'} {exportLabel(f, !!j)}
+                </button>
+              ),
+            )}
           </div>
         </>
       )}
@@ -610,9 +676,10 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
       {settlement && (
         <div className="road">
           <ArrowRightLeft size={16} />
-          Coming soon <span>Shopify</span>
-          <span>Etsy</span>
-          <span>PayPal</span>
+          Manual mapping guides
+          <a href="/shopify-payouts-to-quickbooks/">Shopify</a>
+          <a href="/etsy-statement-to-quickbooks/">Etsy</a>
+          <a href="/paypal-settlement-to-xero/">PayPal</a>
         </div>
       )}
     </div>

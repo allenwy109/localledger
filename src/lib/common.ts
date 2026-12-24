@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
 
 const monetaryHeader =
-  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|gross|fees?|net|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
+  /^(?:.*[-_ ])?(?:amount|debits?|credits?|paid[ _-](?:out|in)|balance|running bal\.?|gross|fees?|net|withdrawals?|deposits?|sum)(?:\s*\([a-z]{3}\))?$/i
 const integerPart = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)$/
 
 // Keep one path per split count, marking ties instead of guessing.
@@ -91,15 +91,49 @@ export function readCSV(text: string) {
       cursor = meta.cursor
     },
   })
-  if (data.length < 2)
+  // Keep physical line numbers and quote flags aligned with the original records.
+  const first = data[0]?.map((cell) => cell.trim()) || []
+  const headerless =
+    first.length === 5 &&
+    dateISO(first[0]) &&
+    Number.isFinite(money(first[1])) &&
+    (first[2] === '*' || !first[2]) &&
+    !!first[4]
+  const runningTable = (row: string[]) =>
+    /^date,description,amount,running (?:bal\.?|balance)$/i.test(
+      row.map((cell) => cell.trim()).join(','),
+    )
+  let headerIndex = 0
+  if (/^description,,summary (?:amt\.?|amount)$/i.test(first.join(','))) {
+    const table = data.findIndex(runningTable)
+    if (table >= 0) headerIndex = table
+  }
+  const headers = headerless
+    ? ['Date', 'Amount', 'Status', 'Check Number', 'Description']
+    : data[headerIndex]?.map((h) => h.trim())
+  let start = headerless ? 0 : headerIndex + 1
+  if (data.length <= start)
     throw Error('Check the header, quotes and data rows in your file.')
-  const headers = data.shift()!.map((h) => h.trim())
-  quoted.shift()
-  const rows =
-    delimiter === ','
-      ? data.map((row, i) => repair(headers, row, quoted[i]))
-      : data
-  return { headers, rows, quoted, delimiter, numbers: numbers.slice(1) }
+  const opening = data[start]
+  if (
+    runningTable(headers) &&
+    opening.length === headers.length &&
+    /^beginning balance as of\b/i.test(opening[1].trim()) &&
+    !opening[2].trim()
+  )
+    start++
+  const rows = data.slice(start)
+  if (delimiter === ',')
+    rows.forEach((row, i) => {
+      rows[i] = repair(headers, row, quoted[start + i])
+    })
+  return {
+    headers,
+    rows,
+    quoted: quoted.slice(start),
+    delimiter,
+    numbers: numbers.slice(start),
+  }
 }
 export function widthError(
   row: string[],
@@ -114,10 +148,7 @@ export function widthError(
         monetaryHeader.test(headers[i - 1]) && !monetaryHeader.test(headers[i])
       )
     const { debit, credit, balance } = bank
-    if (
-      (i - 1 === debit && i === credit) ||
-      (i - 1 === credit && i === debit)
-    )
+    if ((i - 1 === debit && i === credit) || (i - 1 === credit && i === debit))
       return money(row[debit]) !== 0 && money(row[credit]) !== 0
     const monetary = [bank.amount, debit, credit, balance]
     return (
@@ -181,4 +212,27 @@ export function dateISO(raw: string, order = 'auto') {
   return !isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso)
     ? iso
     : ''
+}
+
+export function singleCurrency(values: Iterable<string | undefined>) {
+  const codes = new Set<string>()
+  for (const value of values) {
+    const code = value?.trim().toUpperCase()
+    if (code) codes.add(code)
+  }
+  if (codes.size > 1)
+    throw Error(
+      `Mixed currencies detected (${[...codes].join(', ')}). Split the report by currency before exporting.`,
+    )
+  return [...codes][0] || ''
+}
+
+export function csvParts(base: string, files: string[]) {
+  return files.map((csv, i) => ({
+    filename:
+      base +
+      (files.length > 1 ? `_part${i + 1}of${files.length}` : '') +
+      '.csv',
+    csv,
+  }))
 }

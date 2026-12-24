@@ -43,11 +43,37 @@ function summary(body: string, dated: boolean) {
   if (values.every(Number.isFinite))
     return { label, total, value: values.at(-1) }
 }
-const numeric = /(?:\d[.,]\d\d[-)]?$|[$€£]\d+$)/
+const numeric = /(?:\d[.,]\d\d[-)]?$|[$€£][+-]?\d+$|\d[$€£]$)/
 const isAmount = (w: { str: string }) =>
   numeric.test(w.str) && Number.isFinite(money(w.str))
 
-function period(headers: string[]) {
+function slashOrder(lines: string[]) {
+  let dmy = false,
+    mdy = false
+  const locale =
+    /\b(?:DD\/MM\/(?:YYYY|YY)|EUR|GBP|IBAN|BIC|Sort Code|BSB|AUD|NZD|CHF)\b|[€£]/i
+  for (const line of lines) {
+    // Exclude the month/day suffix of year-first dates.
+    for (const [, a, b] of line.matchAll(
+      /(?<![/])\b(\d{1,2})\/(\d{1,2})(?:\/(?:\d{4}|\d{2}))?\b(?!\/)/g,
+    )) {
+      if (+a > 12) dmy = true
+      if (+b > 12) mdy = true
+    }
+  }
+  if (dmy && mdy)
+    throw Error(
+      'Mixed date order in PDF. Check DD/MM and MM/DD dates before exporting.',
+    )
+  if (dmy || mdy) return dmy ? 'dmy' : 'mdy'
+  return lines.some((line) => locale.test(line)) ? 'dmy' : undefined
+}
+
+const flowBreak =
+  /^(?:page\s*\d+|\d+ of \d+|continued\b|cont'd|statement\b|account (?:summary|activity|number|ending|details)|transaction (?:details|history|activity)|checks? paid|deposits?\b|withdrawals?\b|debits?\b|credits?\b|(?:posting |transaction |post |value )?date\b|description\b|amount\b|balance\b|summary\b|member fdic|end of statement|www\.|iban\b|bic\b|sort code\b|dd\/mm|mm\/dd|\d+$)/i
+
+function period(headers: string[], lines: string[]) {
+  const order = slashOrder(lines)
   const contexts = headers
     .map((h) => h.match(periodHeader)?.[1] || h.match(statementYear)?.[1] || '')
     .filter((context) => {
@@ -65,20 +91,30 @@ function period(headers: string[]) {
   const text =
     contexts.find((h) => /\d{4}.*\d{4}/.test(h)) || contexts.find(Boolean) || ''
   const years = text.match(/\b(?:19|20)\d{2}\b/g) || []
-  const dates = [...text.matchAll(/\b(\d{1,2})[./-](\d{1,2})[./-]\d{4}\b/g)]
-  const dmy = dates.some((d) => +d[1] > 12)
+  const dates = [...text.matchAll(/\b(\d{1,2})([./-])(\d{1,2})\2\d{4}\b/g)]
+  const dmy =
+    dates[0]?.[2] === '.' ||
+    (dates[0]?.[2] === '/' ? order === 'dmy' : dates.some((d) => +d[1] > 12))
   const namedMonths = text.match(new RegExp(named, 'gi'))
   const firstMonth = namedMonths?.[0]
   const start = firstMonth
     ? months.indexOf(firstMonth.slice(0, 3).toLowerCase()) + 1
     : dates.length
-      ? +dates[0][dmy ? 2 : 1]
+      ? +dates[0][dmy ? 3 : 1]
       : Number(text.match(/\d{4}[-./](\d{1,2})/)?.[1] || 12)
   const singleMonth =
     namedMonths?.length === 2 &&
     namedMonths[0].slice(0, 3).toLowerCase() ===
       namedMonths[1].slice(0, 3).toLowerCase()
-  return { year: years[0], end: years.at(-1), start, dmy, singleMonth }
+  // Preserve the named-month hint for short dates, consistently across the PDF.
+  const namedDayFirst =
+    singleMonth &&
+    lines.some((line) => {
+      const short = line.match(/^(\d{1,2})\/(\d{1,2}) /)
+      return short && +short[1] !== start && +short[2] === start
+    })
+  const slash = order ?? (namedDayFirst ? 'dmy' : 'mdy')
+  return { year: years[0], end: years.at(-1), start, dmy, singleMonth, slash }
 }
 function resolveDate(
   raw: string,
@@ -90,11 +126,14 @@ function resolveDate(
     !month &&
     ((raw.length === 8 && !/\D/.test(raw)) || raw.split(/[-./]/).length === 3)
   )
-    return dateISO(raw)
+    return dateISO(raw, raw.includes('/') ? p.slash : 'auto')
   const parts = raw.match(/\d+/g)!.map(Number)
   const dayFirst =
-    parts[0] > 12 ||
-    (parts[1] <= 12 && (p.dmy || (p.singleMonth && parts[1] === p.start)))
+    raw.includes('.') ||
+    (raw.includes('/')
+      ? p.slash === 'dmy'
+      : parts[0] > 12 ||
+        (parts[1] <= 12 && (p.dmy || (p.singleMonth && parts[1] === p.start))))
   const m = month
     ? months.indexOf(month[0].slice(0, 3).toLowerCase()) + 1
     : parts[dayFirst ? 1 : 0]
@@ -118,14 +157,18 @@ export function parseItems(items: Item[]) {
     else lines.push([item])
   }
   const records = lines.map((line, i) => {
-    const words = line
-      .sort((a, b) => a.x - b.x)
-      .flatMap((item) =>
-        item.str
-          .trim()
-          .split(/\s+/)
-          .map((str) => ({ str, x: item.x })),
-      )
+    const words: { str: string; x: number }[] = []
+    for (const item of line.sort((a, b) => a.x - b.x)) {
+      for (let str of item.str.trim().split(/\s+/)) {
+        // A currency symbol may be a separate PDF text run.
+        const prior = words.at(-1)
+        if (prior && /^[$€£]$/.test(prior.str) && Number.isFinite(money(str))) {
+          words.pop()
+          str = prior.str + str
+        }
+        words.push({ str, x: item.x })
+      }
+    }
     const text = words.map((w) => w.str).join(' ')
     const raw = words.every(isAmount) ? '' : text.match(prefix)?.[0] || ''
     const body = text.slice(raw.length).trim()
@@ -134,7 +177,16 @@ export function parseItems(items: Item[]) {
       periodHeader.test(text) ||
       statementYear.test(text) ||
       (!raw && !words.some(isAmount))
-    return { words, text, raw, body, header, skip, sourceRow: i + 1 }
+    return {
+      words,
+      text,
+      raw,
+      body,
+      header,
+      skip,
+      sourceRow: i + 1,
+      page: line[0].page,
+    }
   })
   if (
     !records.some((r) => r.raw || r.skip || !r.header) &&
@@ -143,11 +195,13 @@ export function parseItems(items: Item[]) {
     throw Error(scannedMessage)
   const statement = period(
     records.filter((r) => r.header && !r.skip).map((r) => r.text),
+    records.map((r) => r.text),
   )
   const rows: Tx[] = []
   let debit: number | undefined,
     credit: number | undefined,
     hasBalance = false
+  let continuation: Tx | undefined
   let previous: number | undefined
   const cents = (n: number) => Math.round(n * 100)
   for (const [i, record] of records.entries()) {
@@ -160,6 +214,8 @@ export function parseItems(items: Item[]) {
       if (fields.length === 1 && isAmount(fields[0]))
         skip = { ...prior, value: money(fields[0].str) }
     }
+    if (record.page !== records[i - 1]?.page || skip || !header)
+      continuation = undefined
     if (skip) {
       const { label, total, value } = skip
       // Available funds can include holds outside the posted ledger.
@@ -179,6 +235,22 @@ export function parseItems(items: Item[]) {
       continue
     }
     if (header) {
+      if (
+        raw ||
+        periodHeader.test(body) ||
+        flowBreak.test(body) ||
+        summaryLabel.test(body)
+      )
+        continuation = undefined
+      if (continuation) {
+        continuation.description = (
+          continuation.description +
+          ' ' +
+          body
+        ).trim()
+        if (sourceRow - continuation.sourceRow! >= 3) continuation = undefined
+        continue
+      }
       for (const w of words) {
         if (/^(debits?|withdrawals?)$/i.test(w.str)) debit = w.x
         if (/^(credits?|deposits?)$/i.test(w.str)) credit = w.x
@@ -249,7 +321,9 @@ export function parseItems(items: Item[]) {
     } else if (hasBalance && field)
       errors.push('Missing running balance or amount')
     else if (previous !== undefined && field) previous += cents(amount)
-    rows.push({ date, description, amount, balance, sourceRow, errors })
+    const tx = { date, description, amount, balance, sourceRow, errors }
+    rows.push(tx)
+    if (date && field) continuation = tx
   }
   return rows
 }

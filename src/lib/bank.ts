@@ -1,11 +1,21 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
-import { csv, dateISO, money, readCSV, widthError } from './common'
+import {
+  csv,
+  csvParts,
+  singleCurrency,
+  dateISO,
+  money,
+  readCSV,
+  widthError,
+} from './common'
 export type Tx = {
   date: string
   amount: number
   description: string
   payee?: string
   balance?: number
+  reference?: string
+  checkNumber?: string
   fitid?: string
   sourceRow?: number
   errors?: string[]
@@ -26,6 +36,10 @@ export function transactionErrors(rows: Tx[]) {
   })
 }
 export const formats = ['CSV', 'OFX', 'QBO', 'MT940', 'CAMT.053']
+export const exportFormats = [...formats, 'Xero', 'SaasAnt']
+export const xeroBankHeader =
+  '*Date,*Amount,Payee,Description,Reference,Check Number'
+export const saasantBankHeader = 'Date,Description,Amount,Payee,Reference'
 const patterns = {
   date: /date|booked|(?:^|[^a-z])dt(?:$|[^a-z])/i,
   amount: /amount|(?:^|[ _-])sum(?:$|[ _-])/i,
@@ -33,7 +47,7 @@ const patterns = {
   credit: /credit|deposit|paid in/i,
   description: /description|memo|details|narrative|reference/i,
   payee: /payee|name/i,
-  balance: /balance/i,
+  balance: /balance|^running bal\.?$/i,
   fitid: /fitid|transaction id/i,
 }
 const valueDate = /^val(?:ue)?$/i
@@ -49,6 +63,12 @@ export function columns(headers: string[], _rows?: string[][]) {
       headers.findIndex((h) => p.test(h)),
     ]),
   ) as Mapping
+  const transaction = headers.findIndex((h) => /^transaction date$/i.test(h))
+  if (transaction >= 0 && headers.some((h) => /^post date$/i.test(h)))
+    map.date = transaction
+  const description = headers.findIndex((h) => /^description$/i.test(h))
+  if (description >= 0 && /^details$/i.test(headers[map.description]))
+    map.description = description
   if (map.date < 0) map.date = headers.findIndex((h) => valueDate.test(h))
   const eligible = (h: string) =>
     !patterns.date.test(h) && !patterns.balance.test(h) && !combined.test(h)
@@ -71,11 +91,32 @@ export function columns(headers: string[], _rows?: string[][]) {
   }
   return map
 }
+export function bankCsvCurrency(headers: string[], rows: string[][]) {
+  const index = headers.findIndex((h) =>
+    /^(currency|ccy|currency code)$/i.test(h),
+  )
+  return index < 0 ? '' : singleCurrency(rows.map((row) => row[index]))
+}
+
 export function mapped(
   { rows, headers, numbers, delimiter, quoted }: ReturnType<typeof readCSV>,
   map = columns(headers, rows),
   order = 'auto',
 ): Tx[] {
+  bankCsvCurrency(headers, rows)
+  const reference = headers.findIndex((h) => /^reference$/i.test(h))
+  const check = headers.findIndex((h) =>
+    /^che(?:ck|que) (?:number|no|#|or slip #)$/i.test(h),
+  )
+  const post = /^transaction date$/i.test(headers[map.date])
+    ? headers.findIndex((h) => /^post date$/i.test(h))
+    : -1
+  const details =
+    headers.some((h) => /^posting date$/i.test(h)) &&
+    headers.some((h) => /^type$/i.test(h)) &&
+    /^amount$/i.test(headers[map.amount])
+      ? headers.findIndex((h) => /^details$/i.test(h))
+      : -1
   const indicator = headers.findIndex((h) => combined.test(h))
   return rows.map((row, i) => {
     const errors: string[] = []
@@ -119,15 +160,26 @@ export function mapped(
           errors.push('Amount sign conflicts with debit or credit indicator')
       }
     }
+    // Chase amounts are already signed, including positive values without a plus.
+    if (details >= 0 && row.length === headers.length) {
+      const label = row[details].trim()
+      if (
+        (amount > 0 && /^(debit|check)$/i.test(label)) ||
+        (amount < 0 && /^(credit|dslip)$/i.test(label))
+      )
+        errors.push('Amount sign conflicts with Chase Details')
+    }
     const width = widthError(row, headers, delimiter, quoted[i], map)
     if (width) errors.unshift(width)
     return {
       sourceRow: numbers[i],
       errors,
-      date: dateISO(row[map.date], order),
+      date: dateISO(row[map.date]?.trim() || row[post], order),
       description: row[map.description] || row[map.payee] || '',
       payee: row[map.payee],
       fitid: row[map.fitid],
+      reference: row[reference],
+      checkNumber: row[check],
       balance: isFinite(balance) ? balance : undefined,
       amount: width ? NaN : amount,
     }
@@ -177,15 +229,21 @@ const tag = (s: string, key: string) =>
 export function parseBank(s: string, format = detect(s)): Transactions {
   if (format === 'CSV') return mapped(readCSV(s))
   if (format === 'MT940') {
+    singleCurrency(
+      Array.from(
+        s.matchAll(/^[ \t]*:(?:60[FM]|62[FM]|64|65):[CD]\d{6}([a-z]{3})/gim),
+        (m) => m[1],
+      ),
+    )
     let balance: number | undefined
     const result: Tx[] = []
     let current: Tx | undefined
     for (const [index, rawLine] of s.split(/\r\n?|\n/).entries()) {
       const line = rawLine.trimStart()
-      const close = line.match(/^:62[FM]:([CD])\d{6}[A-Z]{3}([\d,]+)/)
+      const close = line.match(/^:62[FM]:([CD])\d{6}[A-Za-z]{3}([\d,]+)/)
       if (close && result.length)
         result.at(-1)!.balance = money(close[2]) * (close[1] === 'D' ? -1 : 1)
-      const open = line.match(/^:60[FM]:([CD])\d{6}[A-Z]{3}([\d,]+)/)
+      const open = line.match(/^:60[FM]:([CD])\d{6}[A-Za-z]{3}([\d,]+)/)
       if (open) balance = money(open[2]) * (open[1] === 'D' ? -1 : 1)
       const m = line.match(
         /^:61:(\d{6})(?:\d{4})?(R?[CD])[A-Z]?([\d,]+)[A-Z]\w{3}([^/]*)/,
@@ -232,11 +290,24 @@ export function parseBank(s: string, format = detect(s)): Transactions {
   if (format === 'CAMT.053') {
     if (/<!DOCTYPE/i.test(s) || XMLValidator.validate(s) !== true)
       throw Error('Invalid statement XML.')
+    const currencies = new Set<string>()
     const doc = new XMLParser({
+      ignoreAttributes: (name) => name !== 'Ccy',
+      updateTag(name, _path, attrs = {}) {
+        if (attrs['@_Ccy']) currencies.add(attrs['@_Ccy'])
+        // Keep amount values as strings for the existing money parser.
+        delete attrs['@_Ccy']
+        return name
+      },
+      tagValueProcessor(name, value) {
+        if (name === 'Ccy') currencies.add(value)
+        return value
+      },
       removeNSPrefix: true,
       parseTagValue: false,
       isArray: (name) => name === 'Ntry' || name === 'Stmt' || name === 'Bal',
     }).parse(s)
+    singleCurrency(currencies)
     const first = (value: any) => (Array.isArray(value) ? value[0] : value)
     const rows: Transactions = []
     let pending = 0,
@@ -274,6 +345,12 @@ export function parseBank(s: string, format = detect(s)): Transactions {
     if (pending) rows.notice = pending + ' pending (PDNG) entries skipped'
     return rows
   }
+  singleCurrency(
+    Array.from(
+      s.matchAll(/<(?:CURDEF|CURSYM|CURRENCY|ORIGCURRENCY)>\s*([a-z]{3})\b/gi),
+      (m) => m[1],
+    ),
+  )
   const result = s
     .split(/<STMTTRN>/i)
     .slice(1)
@@ -285,6 +362,8 @@ export function parseBank(s: string, format = detect(s)): Transactions {
         description: /<MEMO>/i.test(t) ? tag(t, 'MEMO') : tag(t, 'NAME'),
         payee: tag(t, 'NAME'),
         fitid: tag(t, 'FITID'),
+        reference: tag(t, 'REFNUM'),
+        checkNumber: tag(t, 'CHECKNUM'),
       }
     })
   const closing = money(tag(s, 'BALAMT'))
@@ -350,6 +429,28 @@ export function serialize(
 ) {
   if (transactionErrors(rows).length)
     throw Error('Export blocked. Resolve transaction errors first.')
+  if (['Xero', 'Xero CSV', 'SaasAnt', 'SaasAnt CSV'].includes(format)) {
+    const xero = format.startsWith('Xero')
+    return csv([
+      (xero ? xeroBankHeader : saasantBankHeader).split(','),
+      ...rows.map((t) => {
+        const payee = normalized(t.payee || '')
+        const reference = normalized(t.reference || t.fitid || '')
+        const description = normalized(t.description)
+        const amount = t.amount.toFixed(2)
+        return xero
+          ? [
+              t.date,
+              amount,
+              payee,
+              description,
+              reference,
+              normalized(t.checkNumber || ''),
+            ]
+          : [t.date, description, amount, payee, reference]
+      }),
+    ])
+  }
   if (format === 'CSV')
     return csv([
       ['Date', 'Description', 'Amount', 'Balance', 'Payee', 'FITID'],
@@ -521,4 +622,14 @@ export function serialize(
           '</DTASOF></LEDGERBAL>') +
       '</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
   ].join('\r\n')
+}
+
+export function exportXeroBankBatches(rows: Tx[], maxRows = 300) {
+  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 300)
+    throw Error('Choose a statement part size from 1 to 300.')
+  if (!rows.length) throw Error('No transactions to export.')
+  const files: string[] = []
+  for (let i = 0; i < rows.length; i += maxRows)
+    files.push(serialize(rows.slice(i, i + maxRows), 'Xero'))
+  return csvParts('localledger-bank', files)
 }

@@ -241,7 +241,9 @@ p {
   font-size: 13px;
   font-weight: 500;
 }
-.road span {
+.road a {
+  color: var(--green);
+  text-decoration: underline;
   background: #f1f5f9;
   padding: 2px 9px;
   border-radius: 6px;
@@ -512,7 +514,7 @@ td input {
     gap: 5px;
     font-size: 12px;
   }
-  .road span {
+  .road a {
     padding: 2px 6px;
   }
   .trust {
@@ -541,4 +543,55 @@ td input {
 .panel button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.article,
+.directory {
+  overflow-wrap: anywhere;
+}
+.article .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.article table {
+  min-width: 36rem;
+  table-layout: fixed;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.article :is(th, td) {
+  padding: 12px;
+  vertical-align: top;
+}
+.article thead th {
+  background: #ecfdf5;
+  color: #065f46;
+}
+.article thead th:last-child {
+  width: 43%;
+}
+.article tbody th {
+  background: transparent;
+}
+.article tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.error-list li,
+.manual-note {
+  padding: 16px 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  line-height: 1.6;
+}
+.error-list strong {
+  color: var(--green);
+  margin-right: 6px;
+}
+.manual-note {
+  margin-top: 16px;
+  border-left: 4px solid var(--green);
 }

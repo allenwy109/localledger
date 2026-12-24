@@ -23,6 +23,35 @@ export default function Home() {
         </div>
       </div>
       <Converter />
+      <section aria-labelledby="coverage">
+        <h2 id="coverage">What you can reconcile</h2>
+        <div className="grid md:grid-cols-3 gap-6 mt-6">
+          <div>
+            <h3>Amazon and Stripe</h3>
+            <p>
+              Separate Amazon refund tax, refund shipping, chargebacks, A-to-z
+              Guarantee claims and liquidation proceeds and fees. Trace Stripe
+              fees and refunds through clearing.
+            </p>
+          </div>
+          <div>
+            <h3>Journal imports</h3>
+            <p>
+              Export QuickBooks debits and credits or a single signed Amount for
+              SaasAnt / Transaction Pro. Xero journals use No Tax and split
+              above 300 rows into balanced files.
+            </p>
+          </div>
+          <div>
+            <h3>Bank statements</h3>
+            <p>
+              Read Chase, headerless Wells Fargo and Bank of America (BofA) CSV
+              files. Merge multi-line PDF descriptions and check European dates
+              in DD/MM/YYYY or DD.MM.YYYY format.
+            </p>
+          </div>
+        </div>
+      </section>
       <Pricing />
       <section id="guides">
         <h2>Conversion guides</h2>
