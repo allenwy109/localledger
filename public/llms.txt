@@ -1,8 +1,32 @@
-# LocalLedger
+# LocalLedger by Aiotfy
 
-> [LocalLedger financial file converter](https://localledger.aiotfy.com/) converts settlement reports, bank files and text-layer PDF statements into accounting imports.
+> LocalLedger is a financial file converter for settlement journals, bank transactions and text-based PDF statements.
 
-Processing is 100% client-side in your browser. File contents stay on your device with 0 bytes uploaded, no server storage of financial files and no account required. Bank format exports include all rows. Free journal and PDF downloads include up to 10 lines. Review the full preview before importing.
+Processing is 100% browser-local with 0 bytes of financial files uploaded. Cloudflare provides cookieless edge performance and aggregate pageview analytics. PostHog collects sanitized anonymous usage counts by site, module, format, tier and row count. Neither receives financial file contents.
+
+## Questions and answers (Q&A)
+
+Q: Where do my files go?
+A: Files remain in browser memory. Downloads are created locally. Reloading clears the active preview.
+
+Q: What can I export for free?
+A: Bank exports include all transactions. Settlement journals and PDF conversions include a full preview and up to 10 free export lines.
+
+Q: How does QBO differ from a QuickBooks journal?
+A: Web Connect QBO carries bank transactions. Journal CSV carries debit and credit lines.
+
+Q: Can I convert a photographed statement?
+A: PDFs need selectable text. Photos and scans require separate text recognition.
+
+Q: How do I reconcile Stripe processing fees?
+A: Credit gross sales, debit fees and debit Stripe Clearing for the net. Match the bank deposit against clearing once.
+
+Q: How do Stripe refunds and disputes affect payouts?
+A: Trace refunds and dispute debits by balance transaction ID. Credit fees only when returned. Pair dispute reversals with the original debit and carry unsettled amounts forward.
+
+## Scope
+
+LocalLedger formats financial files into accounting import templates and does not provide accounting, tax, or legal advice. Review every journal and reconciliation against your chart of accounts before importing.
 
 ## Accounting targets
 
@@ -16,20 +40,27 @@ Processing is 100% client-side in your browser. File contents stay on your devic
 - Bank formats include Chase, Wells Fargo (headerless), Bank of America, Citi, Capital One (Credit Card & 360 Checking/Savings), OFX/QBO/MT940/CAMT.053 and bank CSVs.
 - PDF statements support US/EU text-layer bank statement PDFs with selectable text. Image-only scans require separate text recognition.
 
-## Settlement journals
+## Page index
+
+- [LocalLedger](https://localledger.aiotfy.com/)
+- [Privacy](https://localledger.aiotfy.com/privacy/)
+
+### Settlement journals
 
 - [Amazon Settlement to QuickBooks Online](https://localledger.aiotfy.com/amazon-settlement-to-quickbooks/)
 - [Amazon Settlement to Xero Manual Journal CSV](https://localledger.aiotfy.com/amazon-settlement-to-xero/)
 - [Amazon Flat File V2 Settlement Report Guide](https://localledger.aiotfy.com/amazon-new-settlement-report-format/)
 - [Stripe Payouts to QuickBooks Online](https://localledger.aiotfy.com/stripe-payouts-to-quickbooks/)
 - [Stripe Fees and Refunds Journal Entry Guide](https://localledger.aiotfy.com/stripe-fees-refunds-journal-entry/)
+- [Stripe to Xero and QuickBooks Processing Fee and Net Payout Reconciliation Guide](https://localledger.aiotfy.com/stripe-to-xero-quickbooks-fee-reconciliation/)
+- [Reconciling Stripe Refunds, Disputes, and Partial Payouts in Xero and QuickBooks](https://localledger.aiotfy.com/stripe-refund-chargeback-payout-matching/)
 - [Shopify Payouts to QuickBooks Online Journal CSV](https://localledger.aiotfy.com/shopify-payouts-to-quickbooks/)
 - [Etsy Statement to QuickBooks | Journal Guide](https://localledger.aiotfy.com/etsy-statement-to-quickbooks/)
 - [PayPal Settlement to Xero Manual Journal CSV](https://localledger.aiotfy.com/paypal-settlement-to-xero/)
 - [PayPal Activity to QuickBooks Online Journal CSV](https://localledger.aiotfy.com/paypal-to-quickbooks-journal-csv/)
 - [Shopify Payments Payouts to Xero Manual Journal CSV](https://localledger.aiotfy.com/shopify-payouts-to-xero-csv/)
 
-## Bank formats
+### Bank formats
 
 - [CSV to QBO Web Connect Converter](https://localledger.aiotfy.com/csv-to-qbo/)
 - [CSV to OFX Bank Statement Converter](https://localledger.aiotfy.com/csv-to-ofx/)
@@ -44,7 +75,7 @@ Processing is 100% client-side in your browser. File contents stay on your devic
 - [Citi Credit Card Statement to CSV | Credits and Purchases](https://localledger.aiotfy.com/citi-statement-to-csv/)
 - [Capital One Statement to CSV | Credit Card and 360](https://localledger.aiotfy.com/capital-one-statement-to-csv/)
 
-## PDF statements
+### PDF statements
 
 - [Bank Statement PDF to CSV Converter](https://localledger.aiotfy.com/bank-statement-pdf-to-csv/)
 - [Bank Statement PDF to QBO Web Connect](https://localledger.aiotfy.com/bank-statement-pdf-to-qbo/)

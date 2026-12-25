@@ -1,7 +1,15 @@
-export const base = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://localledger.aiotfy.com').replace(/\/+$/, '')
+export const base = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://localledger.aiotfy.com'
+).replace(/\/+$/, '')
 export const homeTitle = 'LocalLedger | Private Financial File Converter'
 export const homeDescription =
   'Convert Amazon, Stripe, PayPal and Shopify reports to journals, switch bank file formats and extract text PDFs. Your files stay in your browser.'
+export const homeHowToSteps = [
+  'Choose a module and load your file locally in the browser.',
+  'Inspect the auto-mapped columns and check that the journal preview balances.',
+  'Adjust account names or codes to match your chart of accounts if needed.',
+  'Download the QBO, Xero, SaasAnt, OFX or CSV file for your workflow with 0 bytes uploaded.',
+]
 export const homeFAQ = [
   [
     'Where do my files go?',
@@ -408,6 +416,179 @@ const settlement: Guide[] = [
       [
         'How can I spot a fee counted twice?',
         'Group by balance movement and compare the clearing change with net. Check for an extra expense copied from a summary.',
+      ],
+    ],
+  },
+  {
+    slug: 'stripe-to-xero-quickbooks-fee-reconciliation',
+    title:
+      'Stripe to Xero and QuickBooks Processing Fee and Net Payout Reconciliation Guide',
+    description:
+      'Reconcile gross Stripe sales, processing fees, and net bank deposits in Xero and QuickBooks Online using a clearing account and balanced manual journals.',
+    summary:
+      'Matching a net bank-feed deposit directly to Sales understates gross revenue and hides Stripe fees. For a 100.00 sale with a 3.00 fee, credit Sales 100.00, debit Processing fees 3.00 and debit Stripe Clearing 97.00. A 97.00 bank deposit credits clearing back to zero for that settled charge. Keep unpaid activity separate.',
+    headers: [
+      {
+        source: 'Gross charge (amount / gross)',
+        target: 'Sales credit',
+        note: 'Check the pre-fee amount. Separate tax and any sales already recorded through invoices.',
+      },
+      {
+        source: 'Stripe fee (fee)',
+        target: 'Processing fees debit',
+        note: 'Use the charge fee once. Compare the expense total with the batch fee column.',
+      },
+      {
+        source: 'Net balance movement (net)',
+        target: 'Stripe clearing debit or credit',
+        note: 'Debit increases to the Stripe balance and credit reductions. Check each signed net against gross less fees.',
+      },
+      {
+        source: 'Payout row (type=payout)',
+        target: 'Bank debit / Stripe clearing credit',
+        note: 'Match a successful deposit once. In Xero, record the bank side through bank reconciliation against clearing.',
+      },
+      {
+        source: 'Timestamp (created_utc / available_on_utc)',
+        target: 'Journal Date',
+        note: 'Check the creation date against the reporting cutoff. Availability can fall in a later period.',
+      },
+      {
+        source: 'Currency (currency)',
+        target: 'Single-currency batch check',
+        note: 'Filter to one settlement currency and match the corresponding bank account.',
+      },
+    ],
+    steps: [
+      'Select one paid payout in Stripe. Save its ID, currency and bank reference, then export its balance transactions including fees.',
+      'Match amount or gross, fee and net to the source columns. Check that gross less fees equals net for each ordinary charge and exclude duplicate IDs.',
+      'Verify the Sales, Processing fees and Stripe Clearing accounts in the balanced preview. Use QuickBooks account names or Xero account codes. Exclude the payout row from a Xero manual journal when reconciling it through the bank.',
+      'Match the bank deposit to the same payout once. Subtract the transfer from opening clearing plus signed activity and tie the remainder to unpaid Stripe items.',
+    ],
+    errors: [
+      {
+        error: 'The bank feed posted the net deposit to revenue',
+        cause:
+          'A Sales rule classified the transfer as income and lost the gross-to-net split.',
+        fix: 'Undo the categorization. Record gross sales and fees once, then match the deposit to the clearing transfer.',
+      },
+      {
+        error: 'Processing fees appear twice',
+        cause: 'A feed rule deducted a fee already debited in the journal.',
+        fix: 'Compare fee totals by payout ID. Remove the duplicate rule entry and match the actual net amount.',
+      },
+      {
+        error: 'The journal falls on the wrong date',
+        cause:
+          'created_utc is missing or a local timezone moves a late charge across midnight.',
+        fix: 'Restore the UTC creation field and check the cutoff in the reporting timezone. Verify the preview date before grouping. Use available_on_utc only when the availability date is intended.',
+      },
+      {
+        error: 'A Xero file ends halfway through a charge',
+        cause:
+          'A manual cut at the 300-row limit separated the fee from its clearing line.',
+        fix: 'Regenerate balanced parts with the Xero exporter. Confirm each signed Amount column sums to zero and compare all parts with the original totals.',
+      },
+    ],
+    faq: [
+      [
+        'Should every Stripe Clearing balance be zero at month end?',
+        'Only fully settled activity clears to zero. List pending charges, reserves and transfers in transit separately and reconcile them to the closing balance.',
+      ],
+      [
+        'Can I post the Stripe deposit to a Xero bank account in a manual journal?',
+        'Xero bank accounts cannot receive manual journal lines. Journal the sale and fee against clearing, then reconcile the bank receipt to that clearing account.',
+      ],
+      [
+        'What if QuickBooks already contains the gross Stripe sale?',
+        'Trace the invoice payment to its deposit account. If it already debits Stripe Clearing, reconcile the fee and transfer without crediting Sales again.',
+      ],
+    ],
+  },
+  {
+    slug: 'stripe-refund-chargeback-payout-matching',
+    title:
+      'Reconciling Stripe Refunds, Disputes, and Partial Payouts in Xero and QuickBooks',
+    description:
+      'Troubleshoot negative-balance Stripe payouts, dispute debits and reversals, multi-day payout rollups, and CSV column mapping errors in Xero and QuickBooks.',
+    summary:
+      'Start with the opening Stripe Clearing balance and trace each refund, chargeback and dispute reversal by balance transaction ID. A multi-day payout can settle only part of that activity. Pair failed or reversed payouts with the original transfer so returned funds do not become a second deposit.',
+    headers: [
+      {
+        source: 'Refund rows (type=refund)',
+        target: 'Refunds debit and fee credit if reversed',
+        note: 'Check the refunded portion against the original charge. Credit Processing fees only for an actual fee return.',
+      },
+      {
+        source: 'Dispute or chargeback (type=adjustment / dispute)',
+        target: 'Chargebacks debit or credit',
+        note: 'Verify the dispute source before reclassifying an adjustment. Debit funds withdrawn and credit funds reinstated.',
+      },
+      {
+        source:
+          'Payout failure or cancellation (type=payout_failure / payout_cancel)',
+        target: 'Bank / Stripe clearing reversal',
+        note: 'Reverse the original transfer in the books if posted. Check the statement for actual cash movement.',
+      },
+      {
+        source: 'Multi-day payout rollup (payout_id / available_on_utc)',
+        target: 'Clearing balance bridge',
+        note: 'Group by payout ID where supplied. Carry forward items available after the cutoff.',
+      },
+      {
+        source: 'Balance transaction ID (id / balance_transaction_id)',
+        target: 'Duplicate-row check',
+        note: 'Compare overlapping CSVs by balance ID. One charge can have several distinct refund IDs.',
+      },
+      {
+        source: 'Net formula check (amount - fee vs net)',
+        target: 'Row-level net mismatch check',
+        note: 'Use signed values in the same units. A negative fee can indicate a returned fee.',
+      },
+    ],
+    steps: [
+      'Export the opening balance and activity through the last payout date for one currency. Compare balance transaction IDs across overlapping days and retain each movement once.',
+      'Map amount, fee and net separately. Recalculate each signed net and trace refund and dispute rows to the source charge before assigning accounts.',
+      'Group settled rows by payout ID using the payout reconciliation report. Pair failures and cancellations with their original transfers and list any activity still pending.',
+      'Add signed non-transfer activity to opening clearing, subtract successful deposits and add any withdrawals from checking. Compare the remainder to closing Stripe funds and investigate timing differences.',
+    ],
+    errors: [
+      {
+        error: 'A negative payout pulls funds from checking',
+        cause:
+          'Refunds exceed available funds and a bank debit was treated as an incoming payout.',
+        fix: 'Confirm the withdrawal on the statement. Exclude it from ordinary deposit mapping and record a Bank credit and Stripe Clearing debit once.',
+      },
+      {
+        error: 'A dispute won next month appears as new sales',
+        cause: 'The later adjustment restores an earlier chargeback.',
+        fix: 'Link the dispute ID across periods. Credit the original Chargebacks account and debit clearing on the reinstatement date. Check fee movements separately.',
+      },
+      {
+        error: 'A partial refund leaves the processing fee unreversed',
+        cause:
+          'The worksheet assumed a proportional fee return that Stripe did not report.',
+        fix: 'Debit Refunds for the actual refund and credit clearing for the net reduction. Keep the original fee expense unless the report shows a credit.',
+      },
+      {
+        error: 'payout_failure appears as a second bank deposit',
+        cause:
+          'The positive balance movement returns funds to Stripe after a failed transfer.',
+        fix: 'Pair the failure with the payout ID. Reverse any booked transfer and clear the pair without creating a bank receipt if neither reached the statement.',
+      },
+    ],
+    faq: [
+      [
+        'How do I match a partial payout covering several sales days?',
+        'Use the included balance transactions from the payout report. Sum their signed net values, compare with the transfer and carry unallocated items forward.',
+      ],
+      [
+        'Can every Stripe adjustment be mapped to Chargebacks?',
+        'No. Inspect the source object and dispute reference. LocalLedger groups generic adjustment rows under Adjustments, so review them before import.',
+      ],
+      [
+        'Why do two refunds on one Stripe charge have different balance IDs?',
+        'Each refund can move funds independently. Keep both distinct balance movements and compare their combined principal with the charge and refund history.',
       ],
     ],
   },
@@ -2216,6 +2397,7 @@ export const guides = [settlement, bank, pdf].flatMap((group, index) =>
 )
 export const urls = [
   base + '/',
+  base + '/privacy/',
   ...guides.map((g) => base + '/' + g.slug + '/'),
 ]
 export function meta(title: string, description: string, slug = '') {

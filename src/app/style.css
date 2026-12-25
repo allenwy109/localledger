@@ -45,8 +45,7 @@ nav a,
 .samples,
 .road,
 .tabs a,
-.file,
-footer {
+.file {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,8 +322,18 @@ summary {
 summary svg {
   display: inline;
 }
-footer.wrap {
+.footer-row,
+.footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.footer-row {
   justify-content: space-between;
+  margin-bottom: 22px;
+}
+footer.wrap {
   padding: 24px 0;
   font-size: 14px;
 }
@@ -594,4 +603,15 @@ td input {
 .manual-note {
   margin-top: 16px;
   border-left: 4px solid var(--green);
+}
+
+.table-scroll-hint {
+  display: none;
+}
+@media (max-width: 640px) {
+  .table-scroll-hint {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
 }

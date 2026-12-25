@@ -27,14 +27,17 @@ it('credits Aiotfy in the shared footer', () => {
   expect(footer).toContain('by Aiotfy')
 })
 
-it('publishes all 30 canonical routes', () => {
+it('publishes all 33 canonical routes', () => {
   const origin = 'https://localledger.aiotfy.com/'
-  expect(urls).toHaveLength(30)
+  expect(urls).toHaveLength(33)
   expect(urls.every((url) => url.startsWith(origin))).toBe(true)
   expect(sitemap().map((entry) => entry.url)).toEqual(urls)
   expect(urls.map((url) => url.slice(origin.length)).sort()).toEqual(
     [
       '',
+      'privacy/',
+      'stripe-to-xero-quickbooks-fee-reconciliation/',
+      'stripe-refund-chargeback-payout-matching/',
       'amazon-settlement-to-quickbooks/',
       'amazon-settlement-to-xero/',
       'amazon-new-settlement-report-format/',
@@ -68,14 +71,14 @@ it('publishes all 30 canonical routes', () => {
   )
 })
 
-it('provides distinct metadata and questions across 29 guides', () => {
-  expect(guides).toHaveLength(29)
+it('provides distinct metadata and questions across 31 guides', () => {
+  expect(guides).toHaveLength(31)
   for (const key of ['slug', 'title', 'description', 'summary'] as const)
-    expect(new Set(guides.map((g) => g[key])).size).toBe(29)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(31)
   const sets = guides.map((g) =>
     g.faq.map(([q]) => q.trim().toLowerCase()).sort(),
   )
-  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(29)
+  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(31)
   const questions = sets.flat()
   expect(new Set(questions).size).toBe(questions.length)
 })

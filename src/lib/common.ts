@@ -200,6 +200,16 @@ export function money(raw: string) {
     return NaN
   return Number(s.replaceAll(',', ''))
 }
+// Export dates are calendar days. Validate without converting to a local instant.
+export function isCalendarDate(value: string) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false
+  const [year, month, day] = value.split('-').map(Number)
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  return year > 0 && day > 0 && day <= days[month - 1]
+}
+
 export function dateISO(raw: string, order = 'auto') {
   const m = raw
     ?.trim()
@@ -214,9 +224,7 @@ export function dateISO(raw: string, order = 'auto') {
     b.padStart(2, '0'),
     a.padStart(2, '0'),
   ].join('-')
-  return !isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso)
-    ? iso
-    : ''
+  return isCalendarDate(iso) ? iso : ''
 }
 
 export function singleCurrency(values: Iterable<string | undefined>) {

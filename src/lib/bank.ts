@@ -4,6 +4,7 @@ import {
   csvParts,
   singleCurrency,
   dateISO,
+  isCalendarDate,
   money,
   readCSV,
   widthError,
@@ -25,10 +26,7 @@ export function transactionErrors(rows: Tx[]) {
   if (!rows.length) return ['No transactions to export.']
   return rows.flatMap((t, i) => {
     const errors = [...(t.errors || [])]
-    if (
-      (!t.date || dateISO(t.date) !== t.date) &&
-      !errors.some((e) => /date/i.test(e))
-    )
+    if (!isCalendarDate(t.date) && !errors.some((e) => /date/i.test(e)))
       errors.push('Missing or invalid date')
     if (!Number.isFinite(t.amount) && !errors.some((e) => /amount/i.test(e)))
       errors.push('Missing or invalid amount')

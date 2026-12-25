@@ -3,6 +3,7 @@ import {
   csvParts,
   singleCurrency,
   dateISO,
+  isCalendarDate,
   money,
   readCSV,
   widthError,
@@ -682,8 +683,7 @@ export const xeroHeader =
 export function journalBlocked(j: ReturnType<typeof journal>) {
   return (
     !!j.issues.length ||
-    !j.date ||
-    dateISO(j.date) !== j.date ||
+    !isCalendarDate(j.date) ||
     !j.lines.length ||
     !j.balanced ||
     !totals(j.lines).balanced ||

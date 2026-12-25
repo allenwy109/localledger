@@ -24,12 +24,35 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </nav>
         </header>
         {children}
-        <footer className="wrap flex-wrap">
-          <div className="flex items-center gap-2">
-            <img width="122" height="32" src="/logo.svg" alt="LocalLedger" />
-            <small className="text-xs text-slate-500">by Aiotfy</small>
+        <footer className="wrap">
+          <div className="footer-row">
+            <div className="flex items-center gap-2">
+              <img width="122" height="32" src="/logo.svg" alt="LocalLedger" />
+              <small className="text-xs text-slate-500">by Aiotfy</small>
+            </div>
+            <div className="footer-links">
+              <a href="/privacy/">Privacy</a>
+              <a href="/unlock/">Manage license</a>
+              <a href="mailto:localledger@aiotfy.com">localledger@aiotfy.com</a>
+            </div>
           </div>
-          <a href="/unlock/">Manage license</a>
+          <div>
+            <strong>More tools by Aiotfy</strong>
+            <div className="footer-links mt-2">
+              <a href="https://tonefolio.aiotfy.com">Tonefolio</a>
+              <a href="https://w9ready.aiotfy.com">W9Ready</a>
+              <a href="https://kitpick.aiotfy.com">KitPick</a>
+              <a href="https://memorialcard.aiotfy.com">MemorialCard</a>
+              <a href="https://stocklabel.aiotfy.com">StockLabel</a>
+              <a href="https://depositproof.aiotfy.com">DepositProof</a>
+              <a href="https://redact.aiotfy.com">RedactLocal</a>
+              <a href="https://visatimeline.aiotfy.com">VisaTimeline</a>
+              <a href="https://bundleindex.aiotfy.com">BundleIndex</a>
+              <a href="https://briefdeck.aiotfy.com">BriefDeck</a>
+              <a href="https://seatpatch.aiotfy.com">SeatPatch</a>
+              <a href="https://sutravedic.com">Sutra Vedic</a>
+            </div>
+          </div>
         </footer>
       </body>
     </html>

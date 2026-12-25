@@ -1,11 +1,15 @@
 import {
   guides,
+  base,
+  homeHowToSteps,
   labels,
   homeTitle,
   homeDescription,
   homeFAQ,
   meta,
 } from '../lib/seo'
+import { softwareApplicationJsonLd, howToJsonLd } from '../lib/schema'
+import { Breadcrumbs, JsonLd } from './structured'
 import { FAQ } from './faq'
 import { Pricing } from './pricing'
 import Converter from './converter'
@@ -15,11 +19,9 @@ export default function Home() {
     <main className="wrap">
       <div className="hero">
         <div>
+          <Breadcrumbs />
           <h1>Financial file converter</h1>
-          <p>
-            Convert settlements, bank files, and PDFs. Files never leave your
-            browser.
-          </p>
+          <p>{homeDescription}</p>
         </div>
       </div>
       <Converter />
@@ -30,8 +32,8 @@ export default function Home() {
             <h3>Settlement reports</h3>
             <p>
               Separate Amazon refund tax and shipping from sales. Trace Stripe
-              fees and PayPal refunds through clearing. Match Shopify Payouts
-              to bank deposits after fees and reserves.
+              fees and PayPal refunds through clearing. Match Shopify Payouts to
+              bank deposits after fees and reserves.
             </p>
           </div>
           <div>
@@ -52,6 +54,14 @@ export default function Home() {
           </div>
         </div>
       </section>
+      <section aria-labelledby="how-it-works">
+        <h2 id="how-it-works">How it works</h2>
+        <ol className="list-decimal pl-6 mt-4 space-y-2 text-slate-600">
+          {homeHowToSteps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </section>
       <Pricing />
       <section id="guides">
         <h2>Conversion guides</h2>
@@ -70,6 +80,15 @@ export default function Home() {
           ))}
         </div>
       </section>
+      <JsonLd data={softwareApplicationJsonLd()} />
+      <JsonLd
+        data={howToJsonLd({
+          name: 'How it works',
+          description: homeDescription,
+          url: base + '/',
+          steps: homeHowToSteps,
+        })}
+      />
       <FAQ questions={homeFAQ} />
       <p className="text-center my-12 text-sm">
         100% Client-Side Financial File Conversion Box. Files Never Leave Your

@@ -1,4 +1,6 @@
-import { guides, labels, meta } from '../../lib/seo'
+import { Breadcrumbs, JsonLd } from '../structured'
+import { howToJsonLd } from '../../lib/schema'
+import { base, guides, labels, meta } from '../../lib/seo'
 import { FAQ } from '../faq'
 export const dynamicParams = false
 export function generateStaticParams() {
@@ -20,7 +22,12 @@ export default async function Guide(p: Props) {
     : 'Source fields and import mapping'
   return (
     <main className="article">
-      <a href="/">LocalLedger</a> / <a href="/#guides">{labels[g.index]}</a>
+      <Breadcrumbs
+        trail={[
+          { name: 'Guides', path: '/#guides' },
+          { name: g.title, path: '/' + g.slug + '/' },
+        ]}
+      />
       <h1>{g.title}</h1>
       <p>{g.summary}</p>
       {g.manual && (
@@ -41,6 +48,9 @@ export default async function Guide(p: Props) {
         </a>
       )}
       <h2 id="mapping">{heading}</h2>
+      <p className="table-scroll-hint">
+        Swipe table horizontally to view all columns
+      </p>
       <div
         className="table-wrap"
         role="region"
@@ -84,6 +94,14 @@ export default async function Guide(p: Props) {
           </li>
         ))}
       </ul>
+      <JsonLd
+        data={howToJsonLd({
+          name: g.title,
+          description: g.summary,
+          url: base + '/' + g.slug + '/',
+          steps: g.steps,
+        })}
+      />
       <FAQ questions={g.faq} slug={g.slug} />
       <h2>Related guides</h2>
       {guides
