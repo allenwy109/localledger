@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">LocalLedger Mark</title>
+  <g id="mark">
+  <path d="M41 2.5 H45 A16.5 16.5 0 0 1 61.5 19 V23" fill="none" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M23 61.5 H19 A16.5 16.5 0 0 1 2.5 45 V41" fill="none" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="6" y="6" width="52" height="52" rx="13" fill="#0F172A"/>
+  <path d="M20 18.5 H44 V31.5 C44 39.2 38.6 44.6 32 47 C25.4 44.6 20 39.2 20 31.5 Z" fill="none" stroke="#FFFFFF" stroke-width="3.0" stroke-linejoin="round"/>
+  <path d="M25.5 25 H38.5 M25.5 30.2 H33.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M26.5 36.2 L30.3 39.8 L38.2 31.8" fill="none" stroke="#34D399" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

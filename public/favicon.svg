@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="t"><title id="t">LocalLedger</title><rect width="32" height="32" rx="7" fill="#0F172A"/><g transform="translate(16 16.4) scale(0.8) translate(-16 -16)"><path d="M3 3H29V16C29 22 24 27 16 30C8 27 3 22 3 16Z" fill="#F8FAFC"/><rect x="8" y="9" width="16" height="2" fill="#0F172A"/><rect x="8" y="14" width="11" height="2" fill="#0F172A"/><path d="M10 20.5L14 24.5L22.5 15.5" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-labelledby="t">
+  <title id="t">LocalLedger</title>
+  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="#0F172A"/>
+  <rect x="1.45" y="1.45" width="29.1" height="29.1" rx="7.05" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="0.9"/>
+  <path d="M21 1.7 H23.5 A6.8 6.8 0 0 1 30.3 8.5 V11" fill="none" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/>
+  <g transform="translate(-1.92 -1.92) scale(0.56)">
+    <path d="M20 18.5 H44 V31.5 C44 39.2 38.6 44.6 32 47 C25.4 44.6 20 39.2 20 31.5 Z" fill="none" stroke="#FFFFFF" stroke-width="3.0" stroke-linejoin="round"/>
+  <path d="M25.5 25 H38.5 M25.5 30.2 H33.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M26.5 36.2 L30.3 39.8 L38.2 31.8" fill="none" stroke="#34D399" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
