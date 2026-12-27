@@ -8,9 +8,9 @@ const poster = '/yt-walkthrough-poster.webp'
 const video = {
   '@context': 'https://schema.org',
   '@type': 'VideoObject',
-  name: 'Convert bank statement PDFs to QuickBooks or Xero CSV locally',
+  name: 'Turn a Stripe or Shopify payout report into a QuickBooks or Xero journal locally',
   description:
-    'A 37-second walkthrough showing how LocalLedger extracts bank statement transactions and exports clean QuickBooks or Xero CSV files directly in your browser.',
+    'A 37-second walkthrough showing how LocalLedger loads a sample Stripe or Shopify payout file, maps the columns, previews the journal, and downloads a QuickBooks or Xero journal file, all in your browser.',
   thumbnailUrl: 'https://localledger.aiotfy.com' + poster,
   uploadDate: '2026-12-27',
   duration: 'PT37S',

@@ -4,9 +4,9 @@ import { expect, it } from 'vitest'
 import Home from '../src/app/page'
 
 const html = renderToStaticMarkup(Home())
-const name = 'Convert bank statement PDFs to QuickBooks or Xero CSV locally'
+const name = 'Turn a Stripe or Shopify payout report into a QuickBooks or Xero journal locally'
 const description =
-  'A 37-second walkthrough showing how LocalLedger extracts bank statement transactions and exports clean QuickBooks or Xero CSV files directly in your browser.'
+  'A 37-second walkthrough showing how LocalLedger loads a sample Stripe or Shopify payout file, maps the columns, previews the journal, and downloads a QuickBooks or Xero journal file, all in your browser.'
 
 it('publishes one VideoObject matching the visible walkthrough', () => {
   const videos = Array.from(
