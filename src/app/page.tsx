@@ -13,6 +13,7 @@ import { Breadcrumbs, JsonLd } from './structured'
 import { FAQ } from './faq'
 import { Pricing } from './pricing'
 import Converter from './converter'
+import { Walkthrough } from './walkthrough'
 export const metadata = meta(homeTitle, homeDescription)
 export default function Home() {
   return (
@@ -62,6 +63,7 @@ export default function Home() {
           ))}
         </ol>
       </section>
+      <Walkthrough />
       <Pricing />
       <section id="guides">
         <h2>Conversion guides</h2>
