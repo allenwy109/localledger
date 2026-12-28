@@ -103,7 +103,7 @@ it.each(slugs)('provides detailed settlement checks for %s', (slug) => {
   const questions = guides.flatMap((g) =>
     g.faq.map(([q]) => q.trim().toLowerCase()),
   )
-  expect(new Set(questions).size).toBe(93)
+  expect(new Set(questions).size).toBe(102)
 })
 
 function checkContent(
@@ -211,9 +211,9 @@ it('limits the shared footer to the approved links', () => {
   )
 })
 
-it('indexes exactly 33 pages with scope and Q&A', () => {
+it('indexes exactly 35 pages with scope and Q&A', () => {
   const content = readFileSync('public/llms.txt', 'utf8')
-  expect(new Set(urls).size).toBe(33)
+  expect(new Set(urls).size).toBe(35)
   expect(sitemap().map((entry) => entry.url)).toEqual(urls)
   expect(content.match(/https:\/\/[^)\s]+/g)?.sort()).toEqual([...urls].sort())
   expect(content).toContain('Q&A')

@@ -27,9 +27,9 @@ it('credits Aiotfy in the shared footer', () => {
   expect(footer).toContain('by Aiotfy')
 })
 
-it('publishes all 33 canonical routes', () => {
+it('publishes all 35 canonical routes', () => {
   const origin = 'https://localledger.aiotfy.com/'
-  expect(urls).toHaveLength(33)
+  expect(urls).toHaveLength(35)
   expect(urls.every((url) => url.startsWith(origin))).toBe(true)
   expect(sitemap().map((entry) => entry.url)).toEqual(urls)
   expect(urls.map((url) => url.slice(origin.length)).sort()).toEqual(
@@ -55,6 +55,8 @@ it('publishes all 33 canonical routes', () => {
       'csv-to-ofx/',
       'ofx-to-csv/',
       'qbo-to-csv/',
+      'qbo-web-connect-vs-quickbooks-journal-csv/',
+      'scanned-bank-statement-pdf-text-layer/',
       'mt940-to-csv/',
       'mt940-to-qbo/',
       'camt-053-to-csv/',
@@ -71,14 +73,14 @@ it('publishes all 33 canonical routes', () => {
   )
 })
 
-it('provides distinct metadata and questions across 31 guides', () => {
-  expect(guides).toHaveLength(31)
+it('provides distinct metadata and questions across 33 guides', () => {
+  expect(guides).toHaveLength(33)
   for (const key of ['slug', 'title', 'description', 'summary'] as const)
-    expect(new Set(guides.map((g) => g[key])).size).toBe(31)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(33)
   const sets = guides.map((g) =>
     g.faq.map(([q]) => q.trim().toLowerCase()).sort(),
   )
-  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(31)
+  expect(new Set(sets.map((set) => JSON.stringify(set))).size).toBe(33)
   const questions = sets.flat()
   expect(new Set(questions).size).toBe(questions.length)
 })
@@ -92,7 +94,8 @@ it.each(guides)(
     expect(g.errors.length).toBeLessThanOrEqual(4)
     expect(g.steps.length).toBeGreaterThanOrEqual(3)
     expect(g.steps.length).toBeLessThanOrEqual(4)
-    expect(g.faq).toHaveLength(3)
+    expect(g.faq.length).toBeGreaterThanOrEqual(3)
+    expect(g.faq.length).toBeLessThanOrEqual(6)
     const fields = [
       g.summary,
       ...g.steps,

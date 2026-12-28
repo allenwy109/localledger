@@ -103,14 +103,43 @@ export default async function Guide(p: Props) {
         })}
       />
       <FAQ questions={g.faq} slug={g.slug} />
-      <h2>Related guides</h2>
-      {guides
-        .filter((other) => g !== other && g.module === other.module)
-        .map((other) => (
-          <a className="block" key={other.slug} href={'/' + other.slug + '/'}>
-            {other.title}
+      {g.sampleCta && (
+        <section className="sample-cta">
+          <h2>Try with sample data</h2>
+          <p>{g.sampleCta.note}</p>
+          <a className="primary" href={g.sampleCta.href}>
+            {g.sampleCta.label}
           </a>
-        ))}
+        </section>
+      )}
+      <h2>Related guides</h2>
+      {g.relatedSlugs ? (
+        <>
+          <a className="block" href="/">
+            LocalLedger workbench
+          </a>
+          {g.relatedSlugs
+            .map((s) => guides.find((other) => other.slug === s))
+            .filter((other): other is (typeof guides)[number] => Boolean(other))
+            .map((other) => (
+              <a
+                className="block"
+                key={other.slug}
+                href={'/' + other.slug + '/'}
+              >
+                {other.title}
+              </a>
+            ))}
+        </>
+      ) : (
+        guides
+          .filter((other) => g !== other && g.module === other.module)
+          .map((other) => (
+            <a className="block" key={other.slug} href={'/' + other.slug + '/'}>
+              {other.title}
+            </a>
+          ))
+      )}
     </main>
   )
 }

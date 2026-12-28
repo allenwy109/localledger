@@ -177,10 +177,10 @@ it('does nothing outside the browser', async () => {
   await init()
   expect(track('page_view')).toBeUndefined()
 })
-it('defines 31 unique guides with clean text', () => {
+it('defines 33 unique guides with clean text', () => {
   for (const key of ['slug', 'title', 'description'] as const)
-    expect(new Set(guides.map((g) => g[key])).size).toBe(31)
-  expect(guides).toHaveLength(31)
+    expect(new Set(guides.map((g) => g[key])).size).toBe(33)
+  expect(guides).toHaveLength(33)
   expect(guides.every((g) => g.faq.length >= 3)).toBe(true)
   expect(
     guides
@@ -188,14 +188,15 @@ it('defines 31 unique guides with clean text', () => {
       .map((g) => g.title)
       .sort(),
   ).toEqual([
+    'QBO Web Connect vs QuickBooks Journal Entry CSV: Which File Do You Need?',
     'Reconciling Stripe Refunds, Disputes, and Partial Payouts in Xero and QuickBooks',
     'Stripe to Xero and QuickBooks Processing Fee and Net Payout Reconciliation Guide',
   ])
   expect(JSON.stringify(guides)).not.toMatch(/[\u2013\u2014]|tri[a]l/i)
 })
-it('exports 33 canonical locations', () => {
+it('exports 35 canonical locations', () => {
   const list = sitemap()
-  expect(list).toHaveLength(33)
+  expect(list).toHaveLength(35)
   expect(
     list.every(({ url }) => url.startsWith(base) && url.endsWith('/')),
   ).toBe(true)

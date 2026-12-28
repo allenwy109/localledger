@@ -84,3 +84,13 @@ LocalLedger formats financial files into accounting import templates and does no
 - [Bank of America PDF to CSV | Checking and Credit Cards](https://localledger.aiotfy.com/bank-of-america-pdf-to-csv/)
 - [How Client-Side Financial Converters Protect Privacy](https://localledger.aiotfy.com/client-side-financial-converters/)
 - [One-Time vs Subscription Bookkeeping Tools](https://localledger.aiotfy.com/one-time-vs-subscription-bookkeeping-tools/)
+
+### Additional Workflow & PDF Guides
+
+- [QBO Web Connect vs QuickBooks Journal Entry CSV](https://localledger.aiotfy.com/qbo-web-connect-vs-quickbooks-journal-csv/): Compare bank feed QBO files against balanced settlement journal CSVs.
+- [Can You Convert a Scanned Bank Statement PDF to CSV?](https://localledger.aiotfy.com/scanned-bank-statement-pdf-text-layer/): How to check for a selectable text layer and verify extracted balances.
+
+### Additional Factual Q&A
+
+- **QBO Web Connect vs QuickBooks journal entry CSV?** A QBO Web Connect file carries bank or card transactions for a bank register, while a journal entry CSV carries balanced debit and credit lines for settlement reports (Amazon V2, Stripe, PayPal Activity, Shopify Payments). LocalLedger prepares import files locally and does not post entries automatically.
+- **Can LocalLedger convert scanned bank statement PDFs?** LocalLedger reads text-layer bank statement PDFs with selectable text. Image-only scans and phone photos need a separate text recognition step before conversion, followed by a row count and running balance check.

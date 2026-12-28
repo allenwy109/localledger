@@ -40,6 +40,8 @@ type Guide = {
   faq: [string, string][]
   manual?: boolean
   comparison?: boolean
+  relatedSlugs?: string[]
+  sampleCta?: { href: string; label: string; note: string }
 }
 export const labels = ['Settlement journals', 'Bank formats', 'PDF statements']
 const settlement: Guide[] = [
@@ -1878,7 +1880,106 @@ const bank: Guide[] = [
       ],
     ],
   },
+  {
+    slug: 'qbo-web-connect-vs-quickbooks-journal-csv',
+    title:
+      'QBO Web Connect vs QuickBooks Journal Entry CSV: Which File Do You Need?',
+    description:
+      'Compare QBO Web Connect bank files with QuickBooks Online journal entry CSVs. See which format fits bank feeds versus Stripe, Amazon, PayPal and Shopify settlements.',
+    summary:
+      'A QBO Web Connect file carries bank or card transactions for a bank feed style import. A journal entry CSV carries debit and credit lines that post one balanced journal, which suits settlement reports where sales, fees and refunds need separate accounts. LocalLedger prepares both file types locally in your browser so you can review the preview before importing.',
+    headers: [
+      {
+        source: 'What it holds',
+        target: 'QBO Web Connect: Bank or card transactions',
+        note: 'QuickBooks Online journal CSV: Debit and credit lines of one balanced journal.',
+      },
+      {
+        source: 'LocalLedger source',
+        target:
+          'QBO Web Connect: Bank CSVs, OFX, QBO, MT940, CAMT.053, text-layer PDF statements',
+        note: 'QuickBooks Online journal CSV: Amazon Flat File V2, Stripe, PayPal Activity, Shopify Payments payouts (Etsy needs manual mapping).',
+      },
+      {
+        source: 'Typical use',
+        target: 'QBO Web Connect: Bring statement activity into a bank register',
+        note: 'QuickBooks Online journal CSV: Record gross sales, fees, refunds and the net payout in clearing.',
+      },
+      {
+        source: 'Check before import',
+        target:
+          'QBO Web Connect: Dates, signs and duplicates against an existing feed',
+        note: 'QuickBooks Online journal CSV: Debits equal credits for each journal before posting.',
+      },
+    ],
+    errors: [
+      {
+        error: 'Settlement lines appear as uncategorized bank feed items',
+        cause:
+          'A payout export was converted to QBO Web Connect instead of a balanced journal entry CSV.',
+        fix: 'Load the settlement report in Settlement Journals and export the QuickBooks Online journal CSV so sales, fees and refunds post to separate accounts.',
+      },
+      {
+        error: 'Journal entry CSV rejected as out of balance',
+        cause:
+          'A fee, refund or clearing offset line was removed or edited after export.',
+        fix: 'Verify that total debits equal total credits in the preview before downloading, and confirm every account name matches your chart of accounts.',
+      },
+      {
+        error: 'Duplicate bank transactions appear after QBO import',
+        cause:
+          'The QBO date range overlaps transactions already downloaded by an active bank feed.',
+        fix: 'Check the earliest and latest dates in the preview and compare them with your existing bank register before uploading the QBO file.',
+      },
+      {
+        error: 'Debits and credits import with reversed signs',
+        cause:
+          'The source CSV used opposite sign conventions or separate inflow and outflow columns.',
+        fix: 'Review one known deposit and one known expense in the LocalLedger preview and verify signs before exporting.',
+      },
+    ],
+    steps: [
+      'Decide whether the source file is a bank or card statement (use QBO Web Connect) or a multi-line marketplace payout report (use a QuickBooks Online journal entry CSV).',
+      'Load your statement or settlement file in the matching LocalLedger module locally in your browser with 0 bytes of file content uploaded.',
+      'Inspect dates, signs, account mappings and totals in the preview, confirming debits equal credits for every journal.',
+      'Download the QBO or journal CSV file and import it manually into QuickBooks Online, then match the net payout against the bank deposit.',
+    ],
+    faq: [
+      [
+        'What is the difference between a QBO Web Connect file and a QuickBooks journal entry CSV?',
+        'A QBO Web Connect file carries bank or card transactions for import into a bank account register. A journal entry CSV carries debit and credit lines for one balanced journal, which suits settlement reports that split sales, fees and refunds. LocalLedger prepares both kinds of file in your browser, and you review the preview before importing.',
+      ],
+      [
+        'Which settlement reports can LocalLedger turn into journal entries?',
+        'LocalLedger accepts Amazon Flat File V2 settlements, Stripe balance and payout exports, PayPal Activity Download CSVs and Shopify Payments payout transaction CSVs. Etsy statements need manual mapping before export. The journal can be written for QuickBooks Online, Xero, or as a single signed Amount column for SaasAnt or Transaction Pro.',
+      ],
+      [
+        'Does LocalLedger post entries into my accounting software?',
+        'LocalLedger prepares import files and does not post anything to your books. You download the journal CSV, QBO or OFX file and import it into the accounting system you use. Compare the preview with the source report first, including dates, signs and totals.',
+      ],
+      [
+        'How does LocalLedger prepare Xero manual journals?',
+        'LocalLedger writes Xero Manual Journal CSV files with TaxRate set to No Tax. When a journal goes above 300 rows, it splits the journal into balanced files, so each file keeps equal debits and credits.',
+      ],
+      [
+        'Does local conversion mean the page makes no network requests?',
+        'The site still loads its application files, and analytics can report the module, format and row count. The conversion itself reads the file in browser memory and creates the download on your device, with 0 bytes of file content uploaded.',
+      ],
+    ],
+    comparison: true,
+    relatedSlugs: [
+      'csv-to-qbo',
+      'stripe-payouts-to-quickbooks',
+      'bank-statement-format-comparison',
+    ],
+    sampleCta: {
+      href: '/#bank',
+      label: 'Try the sample bank and settlement converters on the homepage',
+      note: 'Load a built-in sample statement or your own file locally in browser memory with 0 bytes uploaded.',
+    },
+  },
 ]
+
 const pdf: Guide[] = [
   {
     slug: 'bank-statement-pdf-to-csv',
@@ -2386,7 +2487,99 @@ const pdf: Guide[] = [
     ],
     comparison: true,
   },
+  {
+    slug: 'scanned-bank-statement-pdf-text-layer',
+    title: 'Can You Convert a Scanned Bank Statement PDF to CSV?',
+    description:
+      'Check whether a bank statement PDF has selectable text before converting to CSV or Excel. Learn why image scans need text recognition first and how to verify totals.',
+    summary:
+      'LocalLedger reads text-layer bank statement PDFs, where the text can be selected. Scans and photos are images without a text layer, so they need a separate text recognition step before conversion. Test any statement by highlighting one transaction line first, or download a text-layer PDF directly from your bank before loading it locally.',
+    headers: [
+      {
+        source: 'Text-layer bank PDF',
+        target: 'Text highlights cleanly in a PDF viewer',
+        note: 'Supported directly in LocalLedger PDF Statements for browser-local extraction to CSV, Excel or QBO.',
+      },
+      {
+        source: 'Scanned paper statement',
+        target: 'Whole page selects as one image',
+        note: 'No embedded text layer. Download a digital PDF from online banking or run separate text recognition first.',
+      },
+      {
+        source: 'Phone photo converted to PDF',
+        target: 'Nothing highlights when dragging across rows',
+        note: 'Image-only file. Requires separate text recognition and manual verification of dates, signs and totals.',
+      },
+      {
+        source: 'Mixed digital and scanned pages',
+        target: 'Some pages highlight while others do not',
+        note: 'Only text-layer pages yield extracted rows. Compare extracted row count against every page of the statement.',
+      },
+    ],
+    errors: [
+      {
+        error: 'No rows extracted',
+        cause:
+          'The PDF is an image-only scan or photo without an embedded text layer.',
+        fix: 'Run the selectable text test in your PDF viewer, then obtain a text-layer statement from your bank or run text recognition before converting.',
+      },
+      {
+        error: 'Running balance mismatch',
+        cause:
+          'A debit was read as a deposit, or a transaction row was missed during extraction.',
+        fix: 'Inspect the first failing row and the preceding balance in the LocalLedger preview against the original statement.',
+      },
+      {
+        error: 'Wrapped reference missing',
+        cause:
+          'A long merchant description or reference continued onto the next page.',
+        fix: 'Check the last merchant line on each page and verify that memo text matches the PDF.',
+      },
+      {
+        error: 'Mixed date order',
+        cause:
+          'Conflicting slash date conventions between month-first and day-first formats.',
+        fix: 'Verify an unambiguous day after the 12th in each statement to confirm the parsed date order.',
+      },
+    ],
+    steps: [
+      'Open the bank statement PDF in a viewer and try to select one transaction line with your cursor.',
+      'If the text highlights character by character, the file has a text layer and can be loaded into LocalLedger PDF Statements.',
+      'If nothing highlights, the page is an image. Download a text-layer PDF from online banking, or run separate text recognition first and verify the recognized text.',
+      'After conversion, compare the extracted row count and the running balance against the source statement before importing.',
+    ],
+    faq: [
+      [
+        'Can LocalLedger convert a scanned bank statement PDF?',
+        'LocalLedger reads text-layer bank statement PDFs with selectable text. Scans and photos are images without a text layer, so they need a separate text recognition step before conversion. To check a file, open it and try to select one transaction line.',
+      ],
+      [
+        'How do I know if my bank statement PDF has a text layer?',
+        'Open the PDF and drag your mouse across one transaction date and amount. If individual characters highlight and copy as plain text, the file has a text layer. If the cursor selects nothing or selects the whole page as a picture, the file is an image scan.',
+      ],
+      [
+        'What should I check after extracting a text-layer bank PDF?',
+        'Compare the extracted row count, opening balance, closing balance and running balance against the statement. Pay special attention to the first row where any balance differs, wrapped descriptions at page breaks and slash date ordering.',
+      ],
+      [
+        'Does LocalLedger upload my bank statement PDF during conversion?',
+        'No. The conversion reads the PDF in browser memory and creates the download on your device, with 0 bytes of file content uploaded. Saved CSV and QBO files stay in your download folder after you close the tab, so check whether that folder syncs elsewhere.',
+      ],
+    ],
+    comparison: true,
+    relatedSlugs: [
+      'bank-statement-pdf-to-csv',
+      'bank-statement-pdf-to-excel',
+      'chase-bank-of-america-wells-fargo-pdf-to-csv',
+    ],
+    sampleCta: {
+      href: '/#pdf',
+      label: 'Try the sample bank statement PDF converter on the homepage',
+      note: 'Test with the built-in sample text-layer PDF or your own bank statement locally in browser memory.',
+    },
+  },
 ]
+
 
 export const guides = [settlement, bank, pdf].flatMap((group, index) =>
   group.map((guide) => ({
