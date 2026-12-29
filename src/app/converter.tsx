@@ -1,4 +1,5 @@
 'use client'
+import {useAccess} from "../app/BillingAccount";
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   ArrowRightLeft,
@@ -171,7 +172,8 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     [source, setSource] = useState<ReturnType<typeof readCSV>>(),
     [fields, setFields] = useState<Mapping>(),
     [order, setOrder] = useState('auto')
-  const [unlocked, setUnlocked] = useState(bank),
+  const access = useAccess()
+  const [legacyUnlocked, setUnlocked] = useState(bank),
     [output, setOutput] = useState('CSV')
   const [currency, setCurrency] = useState('USD'),
     [account, setAccount] = useState(''),
@@ -190,6 +192,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
   )
   const issues = j ? j.issues : transactionErrors(rows)
   const blocked = j ? journalBlocked(j) : issues.length > 0
+  const unlocked = bank || !!access || (!process.env.NEXT_PUBLIC_BILLING_SANDBOX && legacyUnlocked)
   const limit = unlocked ? Infinity : 10
   const partial = (j?.lines.length ?? rows.length) > limit
   const largeXero =
@@ -263,9 +266,11 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
       setBusy(false)
     }
   }
-  function download(format: string, part?: (typeof parts)[number]) {
-    if (blocked) return
+  async function download(format: string, part?: (typeof parts)[number]) {
+    if (blocked || busy) return
+    setBusy(true)
     try {
+      if (!bank && access && !(await access.verify())) throw Error('Access expired. Review your purchases.')
       setError('')
       const preset =
         format === 'Xero' ? 'xero' : format === 'SaasAnt' ? 'saasant' : 'qbo'
@@ -294,6 +299,8 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
       if (!unlocked || bank) track('export_free', { module, format })
     } catch (e) {
       setError(String(e))
+    } finally {
+      setBusy(false)
     }
   }
   return (
