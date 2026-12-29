@@ -628,7 +628,10 @@ export function journal(text: string): Settlement {
         net === amount + Math.abs(fee) ? Math.abs(fee) : -Math.abs(fee)
       const difference = Math.abs(net - amount - expense)
       const issue = difference ? `Row ${number} net mismatch` : undefined
-      if (difference) warn('Net mismatch of ' + fixed(difference) + ': amount ' + fixed(amount) + ' plus signed fee ' + fixed(expense) + ' differs from net ' + fixed(net))
+      if (difference) {
+        warn('Net mismatch of ' + fixed(difference))
+        warn('Source amount ' + fixed(amount) + ' plus signed fee ' + fixed(expense) + ' differs from net ' + fixed(net))
+      }
       count++
       post(account, amount, description, issue)
       post('Processing fees', expense, description, issue)
