@@ -2,7 +2,7 @@
 import {useEffect,useState} from "react";
 const product="localledger", origin="https://localledger.aiotfy.com";
 const key="aiotfy:hq:";
-const enabled=process.env.NEXT_PUBLIC_HQ_ENABLED==="true";
+const enabled=!process.env.NEXT_PUBLIC_BILLING_SANDBOX&&process.env.NEXT_PUBLIC_HQ_ENABLED==="true";
 const channels="direct google bing youtube reddit linkedin quora pinterest tiktok medium x whatsapp chatgpt perplexity aiotfy other".split(" ");
 function allowed(){
   return enabled&&location.origin===origin&&navigator.doNotTrack!=="1"&&
@@ -18,6 +18,7 @@ function attribution(){
   const tag=q.get("utm_campaign")||"";
   return {channel:!channel?"direct":channels.includes(channel)?channel:"other",campaign:/^(ST|CL|HQ)-[0-9]{3}$/.test(tag)?tag:""};
 }
+let delivery=Promise.resolve();
 export function hqEvent(event:string){
  try{
   if(!allowed()||localStorage.getItem(key+"consent")!=="yes")return;
@@ -35,8 +36,12 @@ export function hqEvent(event:string){
   }
   sessionStorage.setItem(key+"last",String(Date.now()));
   const {channel,campaign}=JSON.parse(sessionStorage.getItem(key+"source")||"{}");
-  void fetch("https://events.aiotfy.com/v1/events",{method:"POST",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",keepalive:true,
-   headers:{"Content-Type":"text/plain"},body:JSON.stringify({event,product,channel,campaign,id:crypto.randomUUID(),visitor,session})}).catch(()=>{});
+  const body=JSON.stringify({event,product,channel,campaign,id:crypto.randomUUID(),visitor,session});
+  delivery=delivery.then(async()=>{
+   if(!allowed()||localStorage.getItem(key+"consent")!=="yes"||localStorage.getItem(key+"visitor")!==visitor)return;
+   await fetch("https://events.aiotfy.com/v1/events",{method:"POST",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",keepalive:true,
+   headers:{"Content-Type":"text/plain"},body});
+  }).catch(()=>{});
  }catch{/* Private storage or connectivity must never interrupt the tool. */}
 }
 export default function HqControls(){
