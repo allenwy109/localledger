@@ -1,3 +1,4 @@
+import BillingAccount from "./BillingAccount";
 import './style.css'
 import { TelemetryInit } from './pricing'
 import { LockKeyhole, BookOpen } from 'lucide-react'
@@ -54,6 +55,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </footer>
+      <BillingAccount product="localledger" origin="https://localledger.aiotfy.com" />
       </body>
     </html>
   )
