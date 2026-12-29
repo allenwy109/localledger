@@ -1,4 +1,5 @@
 'use client'
+import {hqEvent} from "../app/HqControls";
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   ArrowRightLeft,
@@ -105,7 +106,7 @@ function save(data: string, filename: string) {
     new Blob([data], { type: 'application/octet-stream' }),
   )
   a.download = filename
-  a.click()
+  a.click(); hqEvent('export')
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 export default function Converter() {
@@ -210,7 +211,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     if (busy || (!file && !sample)) return
     reset()
     setBusy(true)
-    if (sample) track('sample_try', { module })
+    hqEvent(sample?'sample':'import'); if (sample) track('sample_try', { module })
     try {
       let format = 'PDF',
         count = 0
@@ -256,7 +257,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
         )
       setName(file?.name || format + ' sample')
       track('file_loaded', { module, format, rows: count })
-      track('convert_complete', { module, format })
+      hqEvent('result'); track('convert_complete', { module, format })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read this file.')
     } finally {
