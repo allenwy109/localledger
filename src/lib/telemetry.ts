@@ -1,3 +1,15 @@
+// Check at collection, after asynchronous SDK loading and again before sending.
+function permitted(): boolean {
+  try {
+    return typeof window !== "undefined" &&
+      process.env.NEXT_PUBLIC_HQ_ENABLED === "true" &&
+      !process.env.NEXT_PUBLIC_BILLING_SANDBOX &&
+      window.location.origin === "https://localledger.aiotfy.com" &&
+      window.navigator.doNotTrack !== "1" &&
+      !(window.navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl &&
+      window.localStorage.getItem("aiotfy:hq:consent") === "yes";
+  } catch { return false; }
+}
 const values: Record<string, string[]> = {
   module: ['bank', 'pdf', 'settlement'],
   format: [
@@ -55,7 +67,7 @@ let client: typeof import('posthog-js').default | undefined
 let started = false
 let pending: Entry[] | undefined = []
 export function track(event: Event, props?: Record<string, unknown>) {
-  if (typeof window === 'undefined') return
+  if (!permitted()) return
   const properties = sanitize(props)
   const events = (window.__localLedgerEvents ??= [])
   events.push({ event, properties: { ...properties } })
@@ -64,7 +76,7 @@ export function track(event: Event, props?: Record<string, unknown>) {
   else pending?.push({ event, properties })
 }
 export async function init() {
-  if (started || typeof window === 'undefined') return
+  if (started || !permitted()) return
   started = true
   // Send both views explicitly so the local hook and SDK see the same events.
   track('$pageview')
@@ -72,7 +84,9 @@ export async function init() {
   if (key === 'disabled') return
   try {
     const { default: ph } = await import('posthog-js')
+    if (!permitted()) return
     ph.init(key, {
+      respect_dnt: true, request_batching: false,
       api_host:
         process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
       persistence: 'memory',
@@ -85,7 +99,7 @@ export async function init() {
       disable_external_dependency_loading: true,
       advanced_disable_feature_flags: true,
       before_send: (event) => {
-        if (!event) return null
+        if (!permitted() || !event) return null
         // Drop SDK-enriched URLs, referrers and arbitrary properties.
         const { token, distinct_id } = event.properties
         event.properties = { token, distinct_id, ...sanitize(event.properties) }
@@ -94,7 +108,7 @@ export async function init() {
     })
     ph.register({ site: 'localledger' })
     client = ph
-    pending?.forEach(({ event, properties }) => ph.capture(event, properties))
+    if (permitted()) pending?.forEach(({ event, properties }) => ph.capture(event, properties))
   } catch {
     // Analytics is optional and must not block conversion.
   } finally {
