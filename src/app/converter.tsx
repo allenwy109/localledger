@@ -448,6 +448,14 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                 </div>
               </details>
               <div className="scroll">
+                <details open>
+                  <summary>Settlement check · {j.currency}</summary>
+                  <p>Debit less credit: {decimal.format((j.debit-j.credit)/100)}. A nonzero difference blocks export. Check the source amounts and fee signs.</p>
+                  {['Refunds','PayPal fees','Processing fees','Stripe clearing','PayPal clearing'].map(account=>{
+                    const lines=j.lines.filter(line=>line.account===account)
+                    return lines.length ? <p key={account}>{account} (debit less credit): {decimal.format(lines.reduce((n,l)=>n+l.debit-l.credit,0)/100)}</p>:null
+                  })}
+                </details>
                 <table className="journal">
                   <thead>
                     <tr>
