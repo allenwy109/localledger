@@ -340,6 +340,7 @@ describe('bank exchange formats', () => {
 it('keeps checkout and license copy clear', () => {
   vi.stubGlobal('React', React)
   try {
+    vi.stubEnv('NEXT_PUBLIC_BILLING_SANDBOX', '')
     vi.stubEnv('NEXT_PUBLIC_STRIPE_LINK_SINGLE', '')
     vi.stubEnv('NEXT_PUBLIC_STRIPE_LINK_ALL', '#checkout')
     const pricing = renderToStaticMarkup(React.createElement(Pricing))
