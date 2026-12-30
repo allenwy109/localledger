@@ -90,9 +90,10 @@ export default function BillingSandbox({
   useEffect(() => {
     if (!token) return
     const check = () => {
-      void refresh(token).catch(() =>
-        setNotice('Refresh purchases to verify access.'),
-      )
+      void refresh(token).catch(() => {
+        if (session.current === token)
+          setNotice('Refresh purchases to verify access.')
+      })
     }
     const timer = setInterval(check, 30000)
     window.addEventListener('focus', check)
@@ -117,13 +118,19 @@ export default function BillingSandbox({
       (await r.json()).error === 'order_not_found'
     )
       return { status: 'missing' }
+    if (r.status === 401) {
+      const message = 'Please verify your email again.'
+      if (args.token && args.token === session.current) {
+        reset()
+        setNotice(message)
+      }
+      throw Error(message)
+    }
     if (!r.ok)
       throw Error(
-        r.status === 401
-          ? 'Please verify your email again.'
-          : r.status === 403
-            ? 'Check your code or request a new one.'
-            : 'Unable to complete this request. Please try again later.',
+        r.status === 403
+          ? 'Check your code or request a new one.'
+          : 'Unable to complete this request. Please try again later.',
       )
     const value = await r.json()
     if (value.sandbox !== true) throw Error('Invalid billing response.')
@@ -141,14 +148,16 @@ export default function BillingSandbox({
     }
   }
   async function checkout() {
+    if (!token || session.current !== token) return
     const { info, notice } = await checkOrder(orderKey, pilot, (info) =>
       call('order-status', info),
     )
+    if (session.current !== token) return
     if (!info) {
       setNotice(notice)
       return
     }
-    const data = await call('checkout', info)
+    const data = await call('checkout', { ...info, token })
     const url = new URL(data.url)
     if (data.id !== info.id || url.origin !== 'https://checkout.stripe.com')
       throw Error('Invalid checkout.')
@@ -221,7 +230,7 @@ export default function BillingSandbox({
       </button>
       {show && (
         <div style={{ display: 'grid', gap: 12, paddingTop: 12 }}>
-          {pilot && (
+          {pilot && token && (
             <button type="button" disabled={busy} onClick={() => run(checkout)}>
               {pilot === 'all'
                 ? 'Test All-Access · US$49 once'
@@ -251,6 +260,7 @@ export default function BillingSandbox({
                 })
               }}
             >
+              {pilot && <p>Verify your email before checkout.</p>}
               <label>
                 Purchase email{' '}
                 <input
