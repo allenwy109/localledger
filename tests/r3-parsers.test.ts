@@ -145,6 +145,7 @@ describe('PayPal', () => {
       )
       .join('\n')
     verify(parsePayPal(referenced))
+    verify(parsePayPal(referenced.replace("leg2,leg1", "leg1,sale")))
     expect(() =>
       parsePayPal(referenced.replace('leg2,leg1', 'leg2,unrelated')),
     ).toThrow(/Mixed currencies/)
@@ -304,4 +305,8 @@ describe('Xero batch previews', () => {
       )
     },
   )
+})
+it.each(['10,0.00,10.0','10.0,,','10.00,0,10'])('blocks equivalent PayPal cents %s', values=>{
+ const header='Date,Type,Status,Currency,Gross,Fee,Net,Transaction ID'
+ expect(()=>parsePayPal([header,'05/20/2026,Payment,Completed,USD,10.00,0,10.00,abc','05/20/2026,Payment,Completed,usd,'+values+',abc'].join('\n'))).toThrow(/Duplicate PayPal/)
 })

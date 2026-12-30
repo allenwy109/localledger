@@ -1,7 +1,19 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
 import {init,track} from '../lib/telemetry'
-export function TelemetryInit(){useEffect(()=>{void init()},[]);return null}
+import {consented} from './HqControls'
+export function TelemetryInit(){
+  useEffect(()=>{
+    function sync(){
+      if (consented()) init()
+      else delete window.__localLedgerEvents
+    }
+    sync()
+    window.addEventListener('aiotfy:hq:changed',sync)
+    return ()=>window.removeEventListener('aiotfy:hq:changed',sync)
+  },[])
+  return null
+}
 export function Pricing(){
  const [module,setModule]=useState('settlement')
  const ref=useRef<HTMLElement>(null)

@@ -2,7 +2,7 @@
 
 > LocalLedger is a financial file converter for settlement journals, bank transactions and text-based PDF statements.
 
-Processing is 100% browser-local with 0 bytes of financial files uploaded. Cloudflare provides cookieless edge performance and aggregate pageview analytics. PostHog collects sanitized anonymous usage counts by site, module, format, tier and row count. Neither receives financial file contents.
+Processing is 100% browser-local with 0 bytes of financial files uploaded. Cloudflare provides cookieless edge performance and aggregate pageview analytics. PostHog is disabled. Usage diagnostics stay in memory with no cookies, person profiles or automatic pageviews.
 
 ## Questions and answers (Q&A)
 
@@ -94,3 +94,7 @@ LocalLedger formats financial files into accounting import templates and does no
 
 - **QBO Web Connect vs QuickBooks journal entry CSV?** A QBO Web Connect file carries bank or card transactions for a bank register, while a journal entry CSV carries balanced debit and credit lines for settlement reports (Amazon V2, Stripe, PayPal Activity, Shopify Payments). LocalLedger prepares import files locally and does not post entries automatically.
 - **Can LocalLedger convert scanned bank statement PDFs?** LocalLedger reads text-layer bank statement PDFs with selectable text. Image-only scans and phone photos need a separate text recognition step before conversion, followed by a row count and running balance check.
+
+## Optional HQ analytics
+
+Your browser saves your choice in localStorage. If you opt in, Aiotfy HQ receives usage events at events.aiotfy.com/v1/events with a random visitor ID valid for up to 30 days in localStorage, a session ID, channel and campaign code. Optional feedback sends only the product, a submission ID, topic, rating and reason to events.aiotfy.com/v1/feedback. Neither request includes filenames or file contents. To withdraw, select HQ analytics · change and then No thanks. Do Not Track and Global Privacy Control block both requests.

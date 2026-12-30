@@ -51,38 +51,8 @@ it.each([undefined, 'disabled', 'custom'])(
           : { site: 'localledger', module: 'bank' },
     }))
     expect(window.__localLedgerEvents).toEqual(expected)
-    if (key === 'disabled') {
-      expect(ph.init).not.toHaveBeenCalled()
-      expect(ph.capture).not.toHaveBeenCalled()
-      return
-    }
-    expect(ph.init).toHaveBeenCalledWith(
-      key || 'phc_t7Lzk9Grp6LK95HZPmxLJgjSQNGW9wDmcXEC3d7BowEY',
-      expect.objectContaining({
-        api_host: 'https://us.i.posthog.com',
-        capture_pageview: false,
-      }),
-    )
-    expect(ph.register).toHaveBeenCalledWith({ site: 'localledger' })
-    expect(ph.capture.mock.calls).toEqual(
-      expected.map((e) => [e.event, e.properties]),
-    )
-    const options = ph.init.mock.calls[0][1]
-    expect(
-      options.before_send({
-        properties: {
-          ...props,
-          $current_url: 'secret',
-          token: 'key',
-          distinct_id: 'id',
-        },
-      }).properties,
-    ).toEqual({
-      site: 'localledger',
-      module: 'bank',
-      token: 'key',
-      distinct_id: 'id',
-    })
+    expect(ph.init).not.toHaveBeenCalled()
+    expect(ph.capture).not.toHaveBeenCalled()
   },
 )
 
@@ -96,10 +66,11 @@ it.each(["unset","declined","gpc","dnt","sandbox","wrong origin","withdrawn"])("
   await mod.init()
   if(mode==="withdrawn"){
     consent="no"
-    expect(ph.init.mock.calls[0][1].before_send({properties:{}})).toBeNull()
+    delete window.__localLedgerEvents
     ph.capture.mockClear()
   } else expect(ph.init).not.toHaveBeenCalled()
   mod.track("sample_try")
+  expect(window.__localLedgerEvents).toBeUndefined()
   await vi.dynamicImportSettled()
   expect(ph.capture).not.toHaveBeenCalled()
 })

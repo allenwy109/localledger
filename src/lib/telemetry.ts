@@ -1,4 +1,4 @@
-// Check at collection, after asynchronous SDK loading and again before sending.
+// Local diagnostics only. HQ is the sole product analytics transport.
 function permitted(): boolean {
   try {
     return typeof window !== "undefined" &&
@@ -60,58 +60,13 @@ declare global {
     __localLedgerEvents?: Entry[]
   }
 }
-const key =
-  process.env.NEXT_PUBLIC_POSTHOG_KEY ||
-  'phc_t7Lzk9Grp6LK95HZPmxLJgjSQNGW9wDmcXEC3d7BowEY'
-let client: typeof import('posthog-js').default | undefined
-let started = false
-let pending: Entry[] | undefined = []
 export function track(event: Event, props?: Record<string, unknown>) {
   if (!permitted()) return
-  const properties = sanitize(props)
   const events = (window.__localLedgerEvents ??= [])
-  events.push({ event, properties: { ...properties } })
-  if (key === 'disabled') return
-  if (client) client.capture(event, properties)
-  else pending?.push({ event, properties })
+  events.push({ event, properties: sanitize(props) })
 }
-export async function init() {
-  if (started || !permitted()) return
-  started = true
-  // Send both views explicitly so the local hook and SDK see the same events.
+export function init() {
+  if (!permitted() || window.__localLedgerEvents?.some(e => e.event === 'page_view')) return
   track('$pageview')
   track('page_view')
-  if (key === 'disabled') return
-  try {
-    const { default: ph } = await import('posthog-js')
-    if (!permitted()) return
-    ph.init(key, {
-      respect_dnt: true, request_batching: false,
-      api_host:
-        process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
-      persistence: 'memory',
-      capture_pageview: false,
-      capture_pageleave: false,
-      person_profiles: 'identified_only',
-      autocapture: false,
-      disable_session_recording: true,
-      disable_surveys: true,
-      disable_external_dependency_loading: true,
-      advanced_disable_feature_flags: true,
-      before_send: (event) => {
-        if (!permitted() || !event) return null
-        // Drop SDK-enriched URLs, referrers and arbitrary properties.
-        const { token, distinct_id } = event.properties
-        event.properties = { token, distinct_id, ...sanitize(event.properties) }
-        return event
-      },
-    })
-    ph.register({ site: 'localledger' })
-    client = ph
-    if (permitted()) pending?.forEach(({ event, properties }) => ph.capture(event, properties))
-  } catch {
-    // Analytics is optional and must not block conversion.
-  } finally {
-    pending = undefined
-  }
 }
