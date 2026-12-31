@@ -64,13 +64,15 @@ export default function BillingSandbox({
       void run(async () => {
         const orderKey = sandbox ? base : sessionStorage.getItem(base + ':current')
         if (!orderKey || (!sandbox && !orderKey.startsWith(base + ':'))) return
-        const info = JSON.parse(sessionStorage.getItem(orderKey) || 'null')
-        if (info)
+        const cached = sessionStorage.getItem(orderKey)
+        const info = cached && JSON.parse(cached)
+        if (cached && info)
           setNotice(
             await pollReturn(
               orderKey,
               () => call('order-status', info),
               controller.signal,
+              sandbox ? undefined : { current: base + ':current', cached },
             ),
           )
       })
