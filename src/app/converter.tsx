@@ -179,7 +179,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     [account, setAccount] = useState(''),
     [institution, setInstitution] = useState('')
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_BILLING_SANDBOX) return
+    if (process.env.NEXT_PUBLIC_BILLING_ORIGIN) return
     function refresh() {
       setUnlocked(bank || !!readLicense()?.modules.includes(module))
     }
@@ -193,7 +193,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
   )
   const issues = j ? j.issues : transactionErrors(rows)
   const blocked = j ? journalBlocked(j) : issues.length > 0
-  const unlocked = bank || !!access || (!process.env.NEXT_PUBLIC_BILLING_SANDBOX && legacyUnlocked)
+  const unlocked = bank || !!access || (!process.env.NEXT_PUBLIC_BILLING_ORIGIN && legacyUnlocked)
   const limit = unlocked ? Infinity : 10
   const partial = (j?.lines.length ?? rows.length) > limit
   const largeXero =
@@ -635,7 +635,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
               ) : (
                 'Free exports include up to 10 ' + (j ? 'lines.' : 'rows.')
               )}{' '}
-              <a href={process.env.NEXT_PUBLIC_BILLING_SANDBOX ? '#billing-account' : '#pricing'}>Unlock full exports</a>
+              <a href={process.env.NEXT_PUBLIC_BILLING_ORIGIN ? '#billing-account' : '#pricing'}>Unlock full exports</a>
             </p>
           )}
           {j?.lines.some((l) => l.account === 'Bank') && (

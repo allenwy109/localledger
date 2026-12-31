@@ -1,5 +1,14 @@
-export function validApi(api: string | undefined) {
-  return api === 'https://billing-sandbox.aiotfy.com'
+export { billingOrigin, sandboxApi } from './billingOrigin.mjs'
+
+export function checkMode(value: { sandbox?: unknown }, sandbox: boolean) {
+  if (value.sandbox !== sandbox) throw Error('Invalid billing response.')
+}
+
+// Keep the buyer's email out of storage while isolating live checkout retries.
+export async function buyerKey(base: string, email: string) {
+  const bytes = new TextEncoder().encode(email.trim().toLowerCase())
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return base + ':' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
 }
 
 type Receipt = { id: string; sku: string; claim: string }

@@ -2,7 +2,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Pricing } from '../src/app/pricing'
-import { checkOrder, pollReturn, validApi } from '../src/lib/billingSandbox'
+import { checkOrder, pollReturn, billingOrigin, buyerKey, checkMode } from '../src/lib/billingSandbox'
 
 const api = 'https://billing-sandbox.aiotfy.com'
 const key = 'billing:test:localledger:all'
@@ -26,7 +26,7 @@ it.each(['https://buy.stripe.com/example', ''])(
   'routes pricing only to the account with legacy link "%s"',
   (link) => {
     vi.stubGlobal('React', React)
-    vi.stubEnv('NEXT_PUBLIC_BILLING_SANDBOX', api)
+    vi.stubEnv('NEXT_PUBLIC_BILLING_ORIGIN', api)
     vi.stubEnv('NEXT_PUBLIC_STRIPE_LINK_SINGLE', link)
     vi.stubEnv('NEXT_PUBLIC_STRIPE_LINK_ALL', link)
     const html = renderToStaticMarkup(React.createElement(Pricing))
@@ -38,16 +38,19 @@ it.each(['https://buy.stripe.com/example', ''])(
 )
 
 it('accepts only the exact billing API origin', () => {
-  expect(validApi(api)).toBe(true)
+  expect(billingOrigin(api)).toBe(api)
+  const live = 'https://billing.aiotfy.com'
+  expect(billingOrigin(live)).toBe(live)
   for (const value of [
-    undefined,
+    undefined, '', live + '/', live + '?test', live + '#test', live + ':443',
+    live + '@example.org', live + '.example.org', live.replace('https', 'http'),
     'https://other.aiotfy.com',
     api + '.example.org',
     api + '/',
     api + ':443',
     api.replace('https', 'http'),
   ]) {
-    expect(validApi(value)).toBe(false)
+    expect(billingOrigin(value)).toBe('')
   }
 })
 
@@ -114,4 +117,18 @@ it('stops return polling immediately and keeps suspended receipts for review', a
   expect(lookup).toHaveBeenCalledTimes(1)
   expect(notice).toMatch(/review/)
   expect(sessionStorage.getItem(key)).toBe(JSON.stringify(receipt))
+})
+
+it.each([true, false])('requires the configured response mode (sandbox=%s)', sandbox => {
+  expect(() => checkMode({ sandbox }, sandbox)).not.toThrow()
+  expect(() => checkMode({ sandbox: !sandbox }, sandbox)).toThrow()
+  expect(() => checkMode({}, sandbox)).toThrow()
+})
+
+it('isolates live retries by normalized buyer without storing the address', async () => {
+  const base = 'billing:live:localledger:all'
+  const key = await buyerKey(base, ' Buyer@Example.org ')
+  expect(key).toBe(await buyerKey(base, 'buyer@example.org'))
+  expect(key).not.toBe(await buyerKey(base, 'other@example.org'))
+  expect(key).toMatch(/^billing:live:localledger:all:[a-f0-9]{64}$/)
 })

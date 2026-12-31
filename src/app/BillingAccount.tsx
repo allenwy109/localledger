@@ -1,7 +1,7 @@
 'use client'
 import { lazy, Suspense, useSyncExternalStore } from 'react'
 
-const Sandbox = process.env.NEXT_PUBLIC_BILLING_SANDBOX
+const Sandbox = process.env.NEXT_PUBLIC_BILLING_ORIGIN
   ? lazy(() => import('./BillingSandbox'))
   : null
 

@@ -28,11 +28,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each(['checkout', 'account/history'])(
-  'requires verification for checkout and returns to sign-in on %s 401',
-  async (expiredPath) => {
+it.each([
+  ['checkout', true],
+  ['account/history', true],
+  ['checkout', false],
+  ['account/history', false],
+] as const)(
+  'requires verification for checkout and returns to sign-in on %s 401 (sandbox=%s)',
+  async (expiredPath, sandbox) => {
     vi.useFakeTimers()
-    const api = 'https://billing-sandbox.aiotfy.com'
+    const api = sandbox ? 'https://billing-sandbox.aiotfy.com' : 'https://billing.aiotfy.com'
+    const email = 'buyer@example.org'
     const origin = 'https://localledger.aiotfy.com'
     const product = 'localledger'
     const receipt = { id: 'original', sku: 'all', claim: 'secret' }
@@ -42,13 +48,13 @@ it.each(['checkout', 'account/history'])(
       href: origin + '/#billing-account',
       assign: vi.fn(),
     }
-    vi.stubEnv('NEXT_PUBLIC_BILLING_SANDBOX', api)
+    vi.stubEnv('NEXT_PUBLIC_BILLING_ORIGIN', api)
     vi.stubGlobal('React', React)
     vi.stubGlobal('window', { location, addEventListener: vi.fn() })
     vi.stubGlobal('document', { getElementById: () => null })
     vi.stubGlobal('location', location)
     vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify(receipt) })
-    const ok = (body: object) => Response.json({ sandbox: true, ...body })
+    const ok = (body: object) => Response.json({ sandbox, ...body })
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(ok({}))
@@ -79,14 +85,16 @@ it.each(['checkout', 'account/history'])(
     const panel = () => render()!.props.children[1].props.children
     const submit = () => panel()[1].props.onSubmit({ preventDefault() {} })
     expect(html()).toContain('Verify your email before checkout')
-    expect(html()).not.toContain('Test All-Access')
+    expect(html()).not.toContain('All-Access')
+    panel()[1].props.children[1].props.children.at(-1).props.onChange({ target: { value: email } })
     submit()
     await vi.advanceTimersByTimeAsync(0)
     expect(html()).toContain('Verification code')
-    expect(html()).not.toContain('Test All-Access')
+    expect(html()).not.toContain('All-Access')
     submit()
     await vi.advanceTimersByTimeAsync(0)
-    expect(html()).toContain('Test All-Access')
+    expect(html()).toContain(sandbox ? 'Test All-Access' : 'All-Access')
+    expect(html().includes('Sandbox')).toBe(sandbox)
     expect(html()).toContain('Access active')
     const access = publish.mock.lastCall![0]
     const expired = new Response(null, { status: 401 })
@@ -100,7 +108,7 @@ it.each(['checkout', 'account/history'])(
         .map(([url, init]) => [url, JSON.parse(init.body)])
       expect(requests).toEqual([
         [api + '/v1/order-status', { ...receipt, product }],
-        [api + '/v1/checkout', { ...receipt, product, token: 'verified' }],
+        [api + '/v1/checkout', { ...receipt, product, token: 'verified', ...(sandbox ? {} : { email }) }],
       ])
       expect(location.assign).not.toHaveBeenCalled()
     } else {
@@ -110,6 +118,6 @@ it.each(['checkout', 'account/history'])(
     expect(publish).toHaveBeenLastCalledWith(null)
     expect(await access.verify()).toBe(false)
     expect(html()).toContain('Email me a code')
-    expect(html()).not.toMatch(/Test All-Access|Access active|Sign out/)
+    expect(html()).not.toMatch(/All-Access|Access active|Sign out/)
   },
 )

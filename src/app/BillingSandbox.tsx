@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef } from 'react'
 
 import type { Access } from './BillingAccount'
-import { validApi, checkOrder, pollReturn } from '../lib/billingSandbox'
+import { billingOrigin, sandboxApi, checkMode, buyerKey, checkOrder, pollReturn } from '../lib/billingSandbox'
 
 type Order = {
   id: string
@@ -26,7 +26,8 @@ export default function BillingSandbox({
   origin: string
   publish: (access: Access | null) => void
 }) {
-  const api = process.env.NEXT_PUBLIC_BILLING_SANDBOX
+  const api = billingOrigin(process.env.NEXT_PUBLIC_BILLING_ORIGIN)
+  const sandbox = api === sandboxApi
   const [show, setShow] = useState(false)
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -38,9 +39,9 @@ export default function BillingSandbox({
   const [host, setHost] = useState(false)
   const pilot =
     product === 'kitpick' ? 'pro' : product === 'localledger' ? 'all' : ''
-  const orderKey = 'billing:test:' + product + ':' + pilot
+  const base = `billing:${sandbox ? 'test' : 'live'}:${product}:${pilot}`
   useEffect(() => {
-    setHost(window.location.origin === origin && validApi(api))
+    setHost(window.location.origin === origin && !!api)
   }, [origin, api])
   useEffect(() => {
     if (!host) return
@@ -61,6 +62,8 @@ export default function BillingSandbox({
       url.searchParams.delete('billing')
       history.replaceState(history.state, '', url)
       void run(async () => {
+        const orderKey = sandbox ? base : sessionStorage.getItem(base + ':current')
+        if (!orderKey || (!sandbox && !orderKey.startsWith(base + ':'))) return
         const info = JSON.parse(sessionStorage.getItem(orderKey) || 'null')
         if (info)
           setNotice(
@@ -76,7 +79,7 @@ export default function BillingSandbox({
       controller.abort()
       window.removeEventListener('hashchange', onHashChange)
     }
-  }, [host, orderKey])
+  }, [host, base, sandbox])
   const session = useRef('')
   const revision = useRef(0)
   useEffect(
@@ -142,7 +145,7 @@ export default function BillingSandbox({
       )
     }
     const value = await r.json()
-    if (value.sandbox !== true) throw Error('Invalid billing response.')
+    checkMode(value, sandbox)
     return value
   }
   async function run(action: () => Promise<void>) {
@@ -158,6 +161,7 @@ export default function BillingSandbox({
   }
   async function checkout() {
     if (!token || session.current !== token) return
+    const orderKey = sandbox ? base : await buyerKey(base, email)
     const { info, notice } = await checkOrder(orderKey, pilot, (info) =>
       call('order-status', info),
     )
@@ -166,10 +170,11 @@ export default function BillingSandbox({
       setNotice(notice)
       return
     }
-    const data = await call('checkout', { ...info, token })
+    const data = await call('checkout', sandbox ? { ...info, token } : { ...info, token, email })
     const url = new URL(data.url)
     if (data.id !== info.id || url.origin !== 'https://checkout.stripe.com')
       throw Error('Invalid checkout.')
+    if (!sandbox) sessionStorage.setItem(base + ':current', orderKey)
     location.assign(url.href)
   }
   async function refresh(key: string): Promise<boolean> {
@@ -211,7 +216,7 @@ export default function BillingSandbox({
   return (
     <aside
       id="billing-account"
-      aria-label="Sandbox billing"
+      aria-label={sandbox ? 'Sandbox billing' : 'Billing'}
       style={{
         margin: '20px auto',
         maxWidth: 600,
@@ -235,15 +240,15 @@ export default function BillingSandbox({
           setShow(!show)
         }}
       >
-        Purchases &amp; subscriptions · Sandbox
+        Purchases &amp; subscriptions{sandbox && ' · Sandbox'}
       </button>
       {show && (
         <div style={{ display: 'grid', gap: 12, paddingTop: 12 }}>
           {pilot && token && (
             <button type="button" disabled={busy} onClick={() => run(checkout)}>
-              {pilot === 'all'
-                ? 'Test All-Access · US$49 once'
-                : 'Test Pro · US$19/month'}{' '}
+              {sandbox && 'Test '}{pilot === 'all'
+                ? 'All-Access · US$49 once'
+                : 'Pro · US$19/month'}{' '}
               + applicable tax
             </button>
           )}
@@ -257,7 +262,7 @@ export default function BillingSandbox({
                     await call('account/request', { email })
                     setSent(true)
                     setNotice(
-                      'Check your test mailbox. Codes expire in 10 minutes.',
+                      'Check your email. Codes expire in 10 minutes.',
                     )
                     return
                   }

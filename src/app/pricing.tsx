@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {init,track} from '../lib/telemetry'
 export function TelemetryInit(){useEffect(()=>{void init()},[]);return null}
 export function Pricing(){
- const sandbox=!!process.env.NEXT_PUBLIC_BILLING_SANDBOX
+ const sandbox=!!process.env.NEXT_PUBLIC_BILLING_ORIGIN
  const [module,setModule]=useState('settlement')
  const ref=useRef<HTMLElement>(null)
  useEffect(()=>{
