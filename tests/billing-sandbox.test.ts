@@ -107,3 +107,11 @@ it.each([true, false])(
     )
   },
 )
+
+it('stops return polling immediately and keeps suspended receipts for review', async () => {
+  const lookup = vi.fn(async () => ({ status: 'suspended' }))
+  const notice = await pollReturn(key, lookup, new AbortController().signal)
+  expect(lookup).toHaveBeenCalledTimes(1)
+  expect(notice).toMatch(/review/)
+  expect(sessionStorage.getItem(key)).toBe(JSON.stringify(receipt))
+})

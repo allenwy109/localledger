@@ -1,7 +1,16 @@
 name: Billing client checks
 on:
   pull_request:
-    paths: ['src/app/BillingAccount.tsx', 'src/app/layout.tsx', '.github/workflows/billing-check.yml']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'public/**'
+      - 'fonts/**'
+      - 'package*.json'
+      - 'tsconfig*.json'
+      - '*.config.*'
+      - '.github/workflows/billing-check.yml'
 permissions:
   contents: read
 jobs:
@@ -15,4 +24,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: ./node_modules/.bin/tsc --noEmit
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test

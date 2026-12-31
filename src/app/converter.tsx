@@ -1,6 +1,6 @@
 'use client'
-import {useAccess} from "../app/BillingAccount";
 import { useEffect, useMemo, useState, useRef } from 'react'
+import { useAccess } from "./BillingAccount"
 import {
   ArrowRightLeft,
   CloudOff,
