@@ -166,7 +166,7 @@ it('starts a fresh live checkout after a delayed payment webhook', async () => {
   render()
   await vi.advanceTimersByTimeAsync(9000)
   expect(lookup).toHaveBeenCalledTimes(5)
-  expect(renderToStaticMarkup(render())).toContain('Payment pending')
+  expect(renderToStaticMarkup(render())).toContain('Your payment is processing. Check your purchases again shortly.')
   expect(items.has(key)).toBe(false)
   expect(items.has(base + ':current')).toBe(false)
 

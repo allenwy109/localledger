@@ -80,5 +80,7 @@ export async function pollReturn(
     const notice = reconcile(key, state, returned)
     if (notice) return notice
   }
-  return 'Payment pending. Check again shortly.'
+  return returned
+    ? 'Your payment is processing. Check your purchases again shortly.'
+    : 'Payment pending. Check again shortly.'
 }

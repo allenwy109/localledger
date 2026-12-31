@@ -1,4 +1,5 @@
 'use client'
+import { useBillingPanel } from "./useBillingPanel";
 import { useEffect, useState, useRef } from 'react'
 
 import type { Access } from './BillingAccount'
@@ -37,6 +38,7 @@ export default function BillingSandbox({
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [host, setHost] = useState(false)
+  const panel = useBillingPanel(host, show, notice, setShow, setNotice);
   const pilot =
     product === 'kitpick' ? 'pro' : product === 'localledger' ? 'all' : ''
   const base = `billing:${sandbox ? 'test' : 'live'}:${product}:${pilot}`
@@ -45,18 +47,10 @@ export default function BillingSandbox({
   }, [origin, api])
   useEffect(() => {
     if (!host) return
-    function open() {
-      setShow(true)
-      document.getElementById('billing-account')?.scrollIntoView()
-    }
-    function onHashChange() {
-      if (location.hash === '#billing-account') open()
-    }
-    window.addEventListener('hashchange', onHashChange)
     const url = new URL(location.href)
     const returning = url.searchParams.get('billing') === 'return'
     if (url.searchParams.has('billing') || url.hash === '#billing-account')
-      open()
+      setShow(true)
     const controller = new AbortController()
     if (returning) {
       url.searchParams.delete('billing')
@@ -79,7 +73,6 @@ export default function BillingSandbox({
     }
     return () => {
       controller.abort()
-      window.removeEventListener('hashchange', onHashChange)
     }
   }, [host, base, sandbox])
   const session = useRef('')
@@ -217,7 +210,7 @@ export default function BillingSandbox({
   }
   return (
     <aside
-      id="billing-account"
+      ref={panel} tabIndex={-1} id="billing-account"
       aria-label={sandbox ? 'Sandbox billing' : 'Billing'}
       style={{
         margin: '20px auto',
@@ -232,15 +225,7 @@ export default function BillingSandbox({
       <button
         type="button"
         aria-expanded={show}
-        onClick={() => {
-          if (show && location.hash === '#billing-account')
-            history.replaceState(
-              history.state,
-              '',
-              location.pathname + location.search,
-            )
-          setShow(!show)
-        }}
+        onClick={() => setShow(!show)}
       >
         Purchases &amp; subscriptions{sandbox && ' · Sandbox'}
       </button>
