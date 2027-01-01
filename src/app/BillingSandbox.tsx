@@ -1,4 +1,5 @@
 'use client'
+import { hqEvent } from "./HqControls";
 import { useBillingPanel } from "./useBillingPanel";
 import { useEffect, useState, useRef } from 'react'
 
@@ -155,6 +156,7 @@ export default function BillingSandbox({
     }
   }
   async function checkout() {
+    if (!sandbox) hqEvent("checkout_click");
     if (!token || session.current !== token) return
     const orderKey = sandbox ? base : await buyerKey(base, email)
     const { info, notice } = await checkOrder(orderKey, pilot, (info) =>
@@ -170,6 +172,7 @@ export default function BillingSandbox({
     if (data.id !== info.id || url.origin !== 'https://checkout.stripe.com')
       throw Error('Invalid checkout.')
     if (!sandbox) sessionStorage.setItem(base + ':current', orderKey)
+    if (!sandbox) hqEvent("checkout_open");
     location.assign(url.href)
   }
   async function refresh(key: string): Promise<boolean> {

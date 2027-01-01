@@ -1,4 +1,5 @@
 'use client'
+import {hqEvent} from "../app/HqControls";
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { useAccess } from "./BillingAccount"
 import {
@@ -106,7 +107,7 @@ function save(data: string, filename: string) {
     new Blob([data], { type: 'application/octet-stream' }),
   )
   a.download = filename
-  a.click()
+  a.click(); hqEvent('export')
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 export default function Converter() {
@@ -214,7 +215,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
     if (busy || (!file && !sample)) return
     reset()
     setBusy(true)
-    if (sample) track('sample_try', { module })
+    hqEvent(sample?'sample':'import'); if (sample) track('sample_try', { module })
     try {
       let format = 'PDF',
         count = 0
@@ -260,7 +261,7 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
         )
       setName(file?.name || format + ' sample')
       track('file_loaded', { module, format, rows: count })
-      track('convert_complete', { module, format })
+      hqEvent('result'); track('convert_complete', { module, format })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read this file.')
     } finally {
@@ -455,6 +456,14 @@ function Panel({ tab }: { tab: (typeof tabs)[number] }) {
                 </div>
               </details>
               <div className="scroll">
+                <details open>
+                  <summary>Settlement check · {j.currency}</summary>
+                  <p>Debit less credit: {decimal.format((j.debit-j.credit)/100)}. A nonzero difference blocks export. Check the source amounts and fee signs.</p>
+                  {['Refunds','PayPal fees','Processing fees','Stripe clearing','PayPal clearing'].map(account=>{
+                    const lines=j.lines.filter(line=>line.account===account)
+                    return lines.length ? <p key={account}>{account} (debit less credit): {decimal.format(lines.reduce((n,l)=>n+l.debit-l.credit,0)/100)}</p>:null
+                  })}
+                </details>
                 <table className="journal">
                   <thead>
                     <tr>

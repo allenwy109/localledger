@@ -268,6 +268,7 @@ function paypalReport(report: Report) {
         (rows.length - active.length) +
         ' non-completed or memo rows (including Not Applicable).',
     )
+  const transactions = new Map<string, number>()
   const european = active.some(({ get }) =>
     /^(?:1[3-9]|[23]\d)\//.test(get('date')),
   )
@@ -280,9 +281,18 @@ function paypalReport(report: Report) {
         fee = cents('fee', 0)
       const type = get('type')
       const net = cents('net', checked(gross + fee))
+      const id = get('transaction id')
+      if (id) {
+        // Use the same signed cents and defaults as posting. Currency separates FX legs.
+        const key = JSON.stringify([id, type.toLowerCase(), currency, gross, fee, net])
+        const first = transactions.get(key)
+        if (first !== undefined)
+          throw Error('Row ' + number + ': Duplicate PayPal activity from row ' + first)
+        transactions.set(key, number)
+      }
       // Validate foreign entries before removing offset currency legs.
       if (net !== gross + fee)
-        throw Error('Row ' + number + ': PayPal net mismatch.')
+        throw Error('Row ' + number + ': PayPal net mismatch. Gross ' + fixed(gross) + ' plus signed fee ' + fixed(fee) + ' should equal net ' + fixed(net))
       return {
         currency,
         net,
@@ -619,7 +629,10 @@ export function journal(text: string): Settlement {
         net === amount + Math.abs(fee) ? Math.abs(fee) : -Math.abs(fee)
       const difference = Math.abs(net - amount - expense)
       const issue = difference ? `Row ${number} net mismatch` : undefined
-      if (difference) warn('Net mismatch of ' + fixed(difference))
+      if (difference) {
+        warn('Net mismatch of ' + fixed(difference))
+        warn('Source amount ' + fixed(amount) + ' plus signed fee ' + fixed(expense) + ' differs from net ' + fixed(net))
+      }
       count++
       post(account, amount, description, issue)
       post('Processing fees', expense, description, issue)

@@ -3,6 +3,7 @@ import './style.css'
 import { TelemetryInit } from './pricing'
 import { LockKeyhole, BookOpen } from 'lucide-react'
 export const metadata = { icons: { icon: '/favicon.svg' } }
+import HqControls, {RelatedTool} from "./HqControls";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -25,6 +26,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </nav>
         </header>
         {children}
+        <RelatedTool /><HqControls />
         <footer className="wrap">
           <div className="footer-row">
             <div className="flex items-center gap-2">
